@@ -148,7 +148,9 @@
     btnDemo: document.getElementById('btn-demo'),
     btnBackup: document.getElementById('btn-backup'),
     btnAuth: document.getElementById('btn-auth'),
+    btnAuthMobile: document.getElementById('btn-auth-mobile'),
     modalAuth: document.getElementById('modal-auth'),
+    btnAuthSkip: document.getElementById('btn-auth-skip'),
     authSignedOut: document.getElementById('auth-signed-out'),
     authSignedIn: document.getElementById('auth-signed-in'),
     btnGoogleSignin: document.getElementById('btn-google-signin'),
@@ -464,19 +466,31 @@
 
   function updateAuthUi() {
     const user = state.cloudUser;
+    const label = user
+      ? (user.displayName || (user.email ? user.email.split('@')[0] : 'Synced')).slice(0, 14)
+      : '';
+
+    [els.btnAuth, els.btnAuthMobile].forEach((btn) => {
+      if (!btn) return;
+      if (user) {
+        btn.textContent = label;
+        btn.classList.add('is-signed-in');
+      } else {
+        btn.textContent = btn === els.btnAuthMobile ? 'Sign In' : 'Sign In / Sync';
+        btn.classList.remove('is-signed-in');
+      }
+    });
+
     if (user) {
-      const label = user.displayName || (user.email ? user.email.split('@')[0] : 'Synced');
-      els.btnAuth.textContent = label.slice(0, 14);
-      els.btnAuth.classList.add('is-signed-in');
       els.authSignedOut.classList.add('hidden');
       els.authSignedIn.classList.remove('hidden');
       els.accountDisplayName.textContent = user.displayName || 'Synced Account';
       els.accountEmail.textContent = user.email || user.uid;
+      if (els.btnAuthSkip) els.btnAuthSkip.textContent = 'Close';
     } else {
-      els.btnAuth.textContent = 'Sign In / Sync';
-      els.btnAuth.classList.remove('is-signed-in');
       els.authSignedOut.classList.remove('hidden');
       els.authSignedIn.classList.add('hidden');
+      if (els.btnAuthSkip) els.btnAuthSkip.textContent = 'Continue offline';
     }
   }
 
@@ -714,12 +728,39 @@
     }
   }
 
+  function maybePromptCloudLogin() {
+    if (state.serverMode || state.cloudUser || state.authPromptShown) return;
+    if (sessionStorage.getItem('habitBookAuthSkipped')) return;
+    state.authPromptShown = true;
+
+    const cloud = window.HabitCloudSync;
+    if (cloud && cloud.configMissing) {
+      showAuthFeedback(
+        'To enable Google Sign-In on Vercel, add FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, and FIREBASE_APP_ID in Vercel Settings -> Environment Variables, then Redeploy.'
+      );
+    } else {
+      showAuthFeedback('');
+    }
+    updateAuthUi();
+    openModal(els.modalAuth);
+  }
+
   function initCloudSync() {
     const cloud = window.HabitCloudSync;
-    if (!cloud || !cloud.isReady || state.cloudObserverBound) return;
+    if (!cloud) return;
+
+    if (cloud.configMissing) {
+      maybePromptCloudLogin();
+      return;
+    }
+
+    if (!cloud.isReady || state.cloudObserverBound) return;
     state.cloudObserverBound = true;
     cloud.observeAuth((user) => {
       handleCloudUserChanged(user);
+      if (!user) {
+        maybePromptCloudLogin();
+      }
     });
   }
 
@@ -2127,10 +2168,18 @@
     });
     els.btnDemo.addEventListener('click', loadDemoSpread);
     els.btnBackup.addEventListener('click', () => openModal(els.modalBackup));
-    els.btnAuth.addEventListener('click', () => {
+    const openAuthModal = () => {
       showAuthFeedback('');
       updateAuthUi();
       openModal(els.modalAuth);
+    };
+    els.btnAuth.addEventListener('click', openAuthModal);
+    if (els.btnAuthMobile) {
+      els.btnAuthMobile.addEventListener('click', openAuthModal);
+    }
+    els.btnAuthSkip.addEventListener('click', () => {
+      sessionStorage.setItem('habitBookAuthSkipped', '1');
+      closeModal(els.modalAuth);
     });
 
     els.btnGoogleSignin.addEventListener('click', async () => {

@@ -29,8 +29,11 @@
         <button id="btn-today" class="pill-btn" type="button" title="Jump to current month">Today</button>
       </div>
 
-      <div id="save-status-mobile" class="save-status save-status-mobile" aria-hidden="true">
-        <span class="save-dot"></span>
+      <div class="mobile-main-right">
+        <button id="btn-auth-mobile" class="pill-btn pill-btn-sync mobile-auth-btn" type="button">Sign In</button>
+        <div id="save-status-mobile" class="save-status save-status-mobile" aria-hidden="true">
+          <span class="save-dot"></span>
+        </div>
       </div>
     </div>
 
@@ -404,7 +407,7 @@
         <p id="auth-feedback" class="auth-feedback hidden" role="status"></p>
       </div>
       <div class="modal-footer">
-        <button class="secondary-btn" data-close="modal-auth" type="button">Close</button>
+        <button id="btn-auth-skip" class="secondary-btn" type="button">Continue offline</button>
       </div>
     </div>
   </div>

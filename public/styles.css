@@ -435,6 +435,12 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.mobile-main-right {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+
 .save-status.save-status-mobile {
   display: none;
 }
@@ -2330,13 +2336,23 @@ body.theme-midnight-slate.grid-minimal .page {
     display: inline-flex;
   }
 
-  .save-status.save-status-desktop {
+  .save-status.save-status-desktop,
+  .desk-bar-tools .pill-btn-sync {
     display: none;
+  }
+
+  .mobile-main-right {
+    display: inline-flex;
   }
 
   .save-status.save-status-mobile {
     display: inline-flex;
     padding: 4px;
+  }
+
+  .mobile-auth-btn {
+    padding: 4px 8px;
+    font-size: 11.5px;
   }
 
   .desk-stage {
