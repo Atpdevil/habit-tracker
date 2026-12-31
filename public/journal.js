@@ -118,6 +118,8 @@
     savePending: false,
     cloudSaveInFlight: false,
     cloudSavePending: false,
+    lastSyncedAt: 0,
+    lastCloudError: '',
     pendingRemoteJournal: null,
     hoveredDay: null
   };
@@ -455,12 +457,13 @@
     };
   }
 
-  function setSaveStatus(mode, text) {
+  function setSaveStatus(mode, text, titleText = '') {
     els.saveStatus.className = `save-status save-status-desktop ${mode}`;
     els.saveStatusText.textContent = text;
+    els.saveStatus.title = titleText || text;
     if (els.saveStatusMobile) {
       els.saveStatusMobile.className = `save-status save-status-mobile ${mode}`;
-      els.saveStatusMobile.title = text;
+      els.saveStatusMobile.title = titleText || text;
     }
   }
 
@@ -507,6 +510,7 @@
 
   function formatAuthError(err) {
     const code = err?.code || '';
+    const msg = String(err?.message || '');
     if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
       return 'Incorrect email or password.';
     }
@@ -525,10 +529,18 @@
     if (code === 'auth/unauthorized-domain') {
       return 'Add this website domain in Firebase Console -> Authentication -> Settings -> Authorized domains.';
     }
-    if (code === 'permission-denied') {
-      return 'Firestore rules blocked access. Deploy or paste firestore.rules in Firebase Console -> Firestore -> Rules.';
+    if (
+      msg.includes('Permission denied on the service') ||
+      msg.includes('has not been used') ||
+      code === 'failed-precondition' ||
+      code === 'not-found'
+    ) {
+      return 'Cloud Firestore is not enabled on this project yet (or the Google API key restricts Cloud Firestore API). Enable Firestore Database "(default)" in Firebase Console and check API restrictions.';
     }
-    return err?.message || 'Could not complete sign-in.';
+    if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
+      return 'Firestore rules blocked access. Paste firestore.rules in Firebase Console -> Firestore Database -> Rules and click Publish.';
+    }
+    return msg || 'Could not complete sync.';
   }
 
   async function loadJournal() {
@@ -570,7 +582,7 @@
     setSaveStatus('local-only', 'Saved in browser');
   }
 
-  function scheduleSave() {
+  function scheduleSave(immediate = false) {
     try {
       localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
     } catch {
@@ -583,12 +595,30 @@
     }
 
     setSaveStatus('saving', state.cloudUser ? 'Syncing…' : 'Saving…');
-    if (state.saveTimer) clearTimeout(state.saveTimer);
+    if (state.saveTimer) {
+      clearTimeout(state.saveTimer);
+      state.saveTimer = null;
+    }
+
+    if (immediate) {
+      if (state.serverMode) flushSaveToServer();
+      if (state.cloudUser) flushSaveToCloud();
+      return;
+    }
+
     state.saveTimer = setTimeout(() => {
       state.saveTimer = null;
       if (state.serverMode) flushSaveToServer();
       if (state.cloudUser) flushSaveToCloud();
-    }, 260);
+    }, 140);
+  }
+
+  function flushPendingSaves() {
+    if (!state.saveTimer) return;
+    clearTimeout(state.saveTimer);
+    state.saveTimer = null;
+    if (state.serverMode) flushSaveToServer();
+    if (state.cloudUser) flushSaveToCloud();
   }
 
   async function flushSaveToServer() {
@@ -633,10 +663,14 @@
     try {
       const payload = buildCloudPayload(state.journal);
       await cloud.saveUserJournal(state.cloudUser.uid, payload);
+      state.lastSyncedAt = payload.updatedAt;
+      state.lastCloudError = '';
       setSaveStatus('saved', 'Synced');
     } catch (err) {
       console.error('Cloud sync write error:', err);
-      setSaveStatus('local-only', 'Sync error');
+      const reason = formatAuthError(err);
+      state.lastCloudError = reason;
+      setSaveStatus('local-only', 'Sync error', reason);
     } finally {
       state.cloudSaveInFlight = false;
       if (state.cloudSavePending) {
@@ -688,6 +722,8 @@
       }
 
       localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
+      state.lastCloudError = '';
+      state.lastSyncedAt = Number(remoteRaw?.updatedAt || Date.now());
       renderBook(false);
       setSaveStatus('saved', 'Synced');
 
@@ -699,6 +735,8 @@
           const active = document.activeElement;
           const isTypingOnPage = active && active.closest && active.closest('.page');
           state.journal = nextJournal;
+          state.lastSyncedAt = Number(remoteData.updatedAt || Date.now());
+          state.lastCloudError = '';
           localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
           if (isTypingOnPage) {
             state.pendingRemoteJournal = true;
@@ -709,7 +747,9 @@
         },
         (err) => {
           console.error('Realtime sync error:', err);
-          setSaveStatus('local-only', formatAuthError(err));
+          const reason = formatAuthError(err);
+          state.lastCloudError = reason;
+          setSaveStatus('local-only', 'Cloud setup needed', reason);
         }
       );
     } catch (err) {
@@ -723,8 +763,35 @@
           // Ignore malformed cache
         }
       }
-      setSaveStatus('local-only', 'Cloud setup needed');
-      showAuthFeedback(formatAuthError(err));
+      const reason = formatAuthError(err);
+      state.lastCloudError = reason;
+      setSaveStatus('local-only', 'Cloud setup needed', reason);
+      showAuthFeedback(reason);
+    }
+  }
+
+  async function refreshFromCloud() {
+    const cloud = window.HabitCloudSync;
+    if (!cloud || !cloud.isReady || !state.cloudUser || state.saveTimer || state.cloudSaveInFlight) {
+      return;
+    }
+    try {
+      const remoteData = await cloud.loadUserJournal(state.cloudUser.uid);
+      if (!remoteData) return;
+      if (remoteData.clientWriteId === state.lastClientWriteId) return;
+      const remoteTs = Number(remoteData.updatedAt || 0);
+      if (remoteTs && remoteTs <= state.lastSyncedAt) return;
+
+      state.journal = normalizeJournal(remoteData);
+      state.lastSyncedAt = remoteTs || Date.now();
+      state.lastCloudError = '';
+      localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
+      renderBook(false);
+      setSaveStatus('saved', 'Synced');
+    } catch (err) {
+      const reason = formatAuthError(err);
+      state.lastCloudError = reason;
+      setSaveStatus('local-only', 'Cloud setup needed', reason);
     }
   }
 
@@ -1359,7 +1426,7 @@
 
     applyCellState(btn, next, day, habitIdx);
     updateStatsBlock();
-    scheduleSave();
+    scheduleSave(true);
   }
 
   /* =========================================================
@@ -1570,7 +1637,7 @@
       }
       redrawGraphSvg();
       updateStatsBlock();
-      scheduleSave();
+      scheduleSave(true);
     });
 
     plotLayer.addEventListener('contextmenu', (e) => {
@@ -1580,7 +1647,7 @@
         delete monthData.graph[day];
         redrawGraphSvg();
         updateStatsBlock();
-        scheduleSave();
+        scheduleSave(true);
       }
     });
 
@@ -2169,7 +2236,7 @@
     els.btnDemo.addEventListener('click', loadDemoSpread);
     els.btnBackup.addEventListener('click', () => openModal(els.modalBackup));
     const openAuthModal = () => {
-      showAuthFeedback('');
+      showAuthFeedback(state.lastCloudError || '');
       updateAuthUi();
       openModal(els.modalAuth);
     };
@@ -2177,6 +2244,9 @@
     if (els.btnAuthMobile) {
       els.btnAuthMobile.addEventListener('click', openAuthModal);
     }
+    els.saveStatus.addEventListener('click', () => {
+      if (state.lastCloudError) openAuthModal();
+    });
     els.btnAuthSkip.addEventListener('click', () => {
       sessionStorage.setItem('habitBookAuthSkipped', '1');
       closeModal(els.modalAuth);
@@ -2258,8 +2328,14 @@
     });
 
     els.btnSyncNow.addEventListener('click', async () => {
+      flushPendingSaves();
       await flushSaveToCloud();
-      showAuthFeedback('Synced with cloud.', true);
+      if (state.lastCloudError) {
+        showAuthFeedback(state.lastCloudError);
+      } else {
+        await refreshFromCloud();
+        showAuthFeedback('Synced with cloud.', true);
+      }
     });
 
     els.btnSignout.addEventListener('click', async () => {
@@ -2270,11 +2346,22 @@
     });
 
     document.addEventListener('focusout', () => {
+      flushPendingSaves();
       if (state.pendingRemoteJournal) {
         state.pendingRemoteJournal = false;
         setTimeout(() => renderBook(false), 60);
       }
     });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingSaves();
+      } else if (document.visibilityState === 'visible') {
+        refreshFromCloud();
+      }
+    });
+
+    window.addEventListener('pagehide', flushPendingSaves);
 
     document.querySelectorAll('.style-tab').forEach((tab) => {
       tab.addEventListener('click', () => switchStyleTab(tab.dataset.tab));
