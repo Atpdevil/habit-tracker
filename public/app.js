@@ -25,23 +25,23 @@
   ];
 
   const INK_OPTIONS = [
-    { id: 'charcoal', label: 'Charcoal', swatch: '#252321' },
-    { id: 'navy', label: 'Navy', swatch: '#193152' },
-    { id: 'sepia', label: 'Espresso', swatch: '#422719' },
-    { id: 'forest', label: 'Forest', swatch: '#1d4530' },
-    { id: 'burgundy', label: 'Burgundy', swatch: '#5e1d30' },
-    { id: 'cobalt', label: 'Cobalt', swatch: '#174aa1' },
-    { id: 'violet', label: 'Amethyst', swatch: '#492878' },
-    { id: 'graphite', label: 'Graphite', swatch: '#5b5e66' }
+    { id: 'charcoal', label: 'Charcoal', swatch: '#22201e' },
+    { id: 'navy', label: 'Navy', swatch: '#134287' },
+    { id: 'sepia', label: 'Espresso', swatch: '#6b3a1e' },
+    { id: 'forest', label: 'Forest', swatch: '#15633c' },
+    { id: 'burgundy', label: 'Burgundy', swatch: '#8f1d41' },
+    { id: 'cobalt', label: 'Cobalt', swatch: '#105bc7' },
+    { id: 'violet', label: 'Amethyst', swatch: '#642cb3' },
+    { id: 'graphite', label: 'Graphite', swatch: '#5e6169' }
   ];
 
   const PEN_MODELS = [
-    { id: 'matte-black', label: 'Matte Black', preview: 'linear-gradient(180deg,#2d2d31,#141416)' },
-    { id: 'brass-gold', label: 'Brushed Brass', preview: 'linear-gradient(180deg,#e1c06c,#8b6d2d)' },
-    { id: 'silver-chrome', label: 'Steel Chrome', preview: 'linear-gradient(180deg,#d8dde6,#7a7f87)' },
-    { id: 'wooden-pencil', label: 'Cedar Pencil', preview: 'linear-gradient(180deg,#e89ca2 0 25%,#d89248 25% 100%)' },
-    { id: 'navy-lacquer', label: 'Navy & Gold', preview: 'linear-gradient(180deg,#2b4a7a,#13223b)' },
-    { id: 'sakura-pastel', label: 'Coral Gel', preview: 'linear-gradient(180deg,#e07c86,#9e4650)' }
+    { id: 'matte-black', label: 'Matte Black', defaultInk: 'charcoal', preview: 'linear-gradient(180deg,#2d2d31,#141416)' },
+    { id: 'brass-gold', label: 'Brushed Brass', defaultInk: 'sepia', preview: 'linear-gradient(180deg,#e1c06c,#8b6d2d)' },
+    { id: 'silver-chrome', label: 'Steel Chrome', defaultInk: 'cobalt', preview: 'linear-gradient(180deg,#d8dde6,#7a7f87)' },
+    { id: 'wooden-pencil', label: 'Cedar Pencil', defaultInk: 'graphite', preview: 'linear-gradient(180deg,#e89ca2 0 25%,#d89248 25% 100%)' },
+    { id: 'navy-lacquer', label: 'Navy & Gold', defaultInk: 'navy', preview: 'linear-gradient(180deg,#2b4a7a,#13223b)' },
+    { id: 'sakura-pastel', label: 'Coral Gel', defaultInk: 'burgundy', preview: 'linear-gradient(180deg,#e07c86,#9e4650)' }
   ];
 
   const BOOK_THEMES = [
@@ -108,9 +108,17 @@
     mobileZoomed: false,
     isRotated90: false,
     serverMode: true,
+    cloudUser: null,
+    isSignUpMode: false,
+    sessionPrefix: Math.random().toString(36).slice(2, 10),
+    writeSeq: 0,
+    lastClientWriteId: null,
     saveTimer: null,
     saveInFlight: false,
     savePending: false,
+    cloudSaveInFlight: false,
+    cloudSavePending: false,
+    pendingRemoteJournal: null,
     hoveredDay: null
   };
 
@@ -139,6 +147,22 @@
     deskPen: document.getElementById('desk-pen'),
     btnDemo: document.getElementById('btn-demo'),
     btnBackup: document.getElementById('btn-backup'),
+    btnAuth: document.getElementById('btn-auth'),
+    modalAuth: document.getElementById('modal-auth'),
+    authSignedOut: document.getElementById('auth-signed-out'),
+    authSignedIn: document.getElementById('auth-signed-in'),
+    btnGoogleSignin: document.getElementById('btn-google-signin'),
+    emailAuthForm: document.getElementById('email-auth-form'),
+    authEmailInput: document.getElementById('auth-email-input'),
+    authPasswordInput: document.getElementById('auth-password-input'),
+    btnEmailSubmit: document.getElementById('btn-email-submit'),
+    btnEmailToggle: document.getElementById('btn-email-toggle'),
+    btnResetPassword: document.getElementById('btn-reset-password'),
+    accountDisplayName: document.getElementById('account-display-name'),
+    accountEmail: document.getElementById('account-email'),
+    btnSyncNow: document.getElementById('btn-sync-now'),
+    btnSignout: document.getElementById('btn-signout'),
+    authFeedback: document.getElementById('auth-feedback'),
     saveStatus: document.getElementById('save-status'),
     saveStatusMobile: document.getElementById('save-status-mobile'),
     saveStatusText: document.getElementById('save-status-text'),
@@ -335,8 +359,100 @@
   }
 
   /* =========================================================
-     PERSISTENCE (LOCAL FILE SERVER + LOCALSTORAGE MIRROR)
+     PERSISTENCE (CLOUD FIRESTORE + LOCAL SERVER + LOCALSTORAGE)
      ========================================================= */
+  function getStorageKey() {
+    return state.cloudUser
+      ? `${STORAGE_BACKUP_KEY}_uid_${state.cloudUser.uid}`
+      : STORAGE_BACKUP_KEY;
+  }
+
+  function hasDataInJournal(journal) {
+    const months = journal?.months || {};
+    return Object.values(months).some((m) => {
+      if (!m) return false;
+      const hasMoment = Object.values(m.moments || {}).some((v) => String(v || '').trim() !== '');
+      const hasWin = (m.wins || []).some((v) => String(v || '').trim() !== '');
+      const hasCheck = Object.values(m.checks || {}).some((dayObj) =>
+        Object.values(dayObj || {}).some(Boolean)
+      );
+      const hasGraph = Object.keys(m.graph || {}).length > 0;
+      const hasText = Boolean((m.notes || '').trim() || (m.goal || '').trim());
+      return hasMoment || hasWin || hasCheck || hasGraph || hasText;
+    });
+  }
+
+  function mergeGuestIntoCloud(cloudRaw, guestJournal) {
+    const merged = normalizeJournal(cloudRaw);
+    const guestMonths = guestJournal?.months || {};
+    let changed = false;
+
+    Object.entries(guestMonths).forEach(([mKey, gm]) => {
+      if (!gm || typeof gm !== 'object') return;
+      if (!merged.months[mKey]) {
+        merged.months[mKey] = structuredClone(gm);
+        changed = true;
+        return;
+      }
+      const cm = merged.months[mKey];
+      cm.moments = cm.moments || {};
+      cm.checks = cm.checks || {};
+      cm.graph = cm.graph || {};
+      cm.wins = Array.isArray(cm.wins) ? cm.wins : [];
+
+      Object.entries(gm.moments || {}).forEach(([d, val]) => {
+        if (!cm.moments[d] && String(val || '').trim()) {
+          cm.moments[d] = val;
+          changed = true;
+        }
+      });
+
+      Object.entries(gm.checks || {}).forEach(([d, dayChecks]) => {
+        if (!dayChecks || typeof dayChecks !== 'object') return;
+        cm.checks[d] = cm.checks[d] || {};
+        Object.entries(dayChecks).forEach(([hId, status]) => {
+          if (!cm.checks[d][hId] && status) {
+            cm.checks[d][hId] = status;
+            changed = true;
+          }
+        });
+      });
+
+      Object.entries(gm.graph || {}).forEach(([d, val]) => {
+        if (cm.graph[d] == null && typeof val === 'number') {
+          cm.graph[d] = val;
+          changed = true;
+        }
+      });
+
+      if (!cm.notes && gm.notes) {
+        cm.notes = gm.notes;
+        changed = true;
+      }
+      if (!cm.goal && gm.goal) {
+        cm.goal = gm.goal;
+        changed = true;
+      }
+    });
+
+    return { merged, changed };
+  }
+
+  function buildCloudPayload(journal) {
+    state.writeSeq += 1;
+    state.lastClientWriteId = `${state.sessionPrefix}-${state.writeSeq}`;
+    return {
+      version: 1,
+      habits: journal.habits,
+      graphConfig: journal.graphConfig,
+      headings: journal.headings,
+      preferences: journal.preferences,
+      months: journal.months,
+      updatedAt: Date.now(),
+      clientWriteId: state.lastClientWriteId
+    };
+  }
+
   function setSaveStatus(mode, text) {
     els.saveStatus.className = `save-status save-status-desktop ${mode}`;
     els.saveStatusText.textContent = text;
@@ -346,47 +462,119 @@
     }
   }
 
-  async function loadJournal() {
-    try {
-      const res = await fetch('/api/journal', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      state.journal = normalizeJournal(data);
-      state.serverMode = true;
-      localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(state.journal));
-      setSaveStatus('saved', 'Saved locally');
-    } catch {
-      state.serverMode = false;
-      const cached = localStorage.getItem(STORAGE_BACKUP_KEY);
-      if (cached) {
-        try {
-          state.journal = normalizeJournal(JSON.parse(cached));
-        } catch {
-          state.journal = structuredClone(DEFAULT_JOURNAL);
-        }
-      }
-      setSaveStatus('local-only', 'Browser storage');
+  function updateAuthUi() {
+    const user = state.cloudUser;
+    if (user) {
+      const label = user.displayName || (user.email ? user.email.split('@')[0] : 'Synced');
+      els.btnAuth.textContent = label.slice(0, 14);
+      els.btnAuth.classList.add('is-signed-in');
+      els.authSignedOut.classList.add('hidden');
+      els.authSignedIn.classList.remove('hidden');
+      els.accountDisplayName.textContent = user.displayName || 'Synced Account';
+      els.accountEmail.textContent = user.email || user.uid;
+    } else {
+      els.btnAuth.textContent = 'Sign In / Sync';
+      els.btnAuth.classList.remove('is-signed-in');
+      els.authSignedOut.classList.remove('hidden');
+      els.authSignedIn.classList.add('hidden');
     }
+  }
+
+  function showAuthFeedback(message, isSuccess = false) {
+    if (!message) {
+      els.authFeedback.classList.add('hidden');
+      els.authFeedback.textContent = '';
+      return;
+    }
+    els.authFeedback.textContent = message;
+    els.authFeedback.classList.toggle('is-success', isSuccess);
+    els.authFeedback.classList.remove('hidden');
+  }
+
+  function formatAuthError(err) {
+    const code = err?.code || '';
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return 'Incorrect email or password.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'An account with this email already exists. Try Sign In instead.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Password must be at least 6 characters.';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Please enter a valid email address.';
+    }
+    if (code === 'auth/popup-closed-by-user') {
+      return 'Sign-in window was closed before completing.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return 'Add this website domain in Firebase Console -> Authentication -> Settings -> Authorized domains.';
+    }
+    if (code === 'permission-denied') {
+      return 'Firestore rules blocked access. Deploy or paste firestore.rules in Firebase Console -> Firestore -> Rules.';
+    }
+    return err?.message || 'Could not complete sign-in.';
+  }
+
+  async function loadJournal() {
+    let hasLocalServer = false;
+    try {
+      const healthRes = await fetch('/api/health', { cache: 'no-store' });
+      if (healthRes.ok) {
+        const health = await healthRes.json();
+        hasLocalServer = Boolean(health && health.ok && health.localDisk);
+      }
+    } catch {
+      hasLocalServer = false;
+    }
+
+    if (hasLocalServer) {
+      try {
+        const res = await fetch('/api/journal', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        state.journal = normalizeJournal(data);
+        state.serverMode = true;
+        localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(state.journal));
+        setSaveStatus('saved', 'Saved locally');
+        return;
+      } catch {
+        // Fall through to browser storage if reading fails
+      }
+    }
+
+    state.serverMode = false;
+    const cached = localStorage.getItem(getStorageKey());
+    if (cached) {
+      try {
+        state.journal = normalizeJournal(JSON.parse(cached));
+      } catch {
+        state.journal = structuredClone(DEFAULT_JOURNAL);
+      }
+    }
+    setSaveStatus('local-only', 'Saved in browser');
   }
 
   function scheduleSave() {
     try {
-      localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(state.journal));
+      localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
     } catch {
       // Ignore storage quota issues
     }
 
-    if (!state.serverMode) {
+    if (!state.serverMode && !state.cloudUser) {
       setSaveStatus('local-only', 'Saved in browser');
       return;
     }
 
-    setSaveStatus('saving', 'Saving…');
+    setSaveStatus('saving', state.cloudUser ? 'Syncing…' : 'Saving…');
     if (state.saveTimer) clearTimeout(state.saveTimer);
     state.saveTimer = setTimeout(() => {
       state.saveTimer = null;
-      flushSaveToServer();
-    }, 220);
+      if (state.serverMode) flushSaveToServer();
+      if (state.cloudUser) flushSaveToCloud();
+    }, 260);
   }
 
   async function flushSaveToServer() {
@@ -403,9 +591,14 @@
         body: JSON.stringify(state.journal)
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setSaveStatus('saved', 'Saved locally');
+      if (!state.cloudUser) {
+        setSaveStatus('saved', 'Saved locally');
+      }
     } catch {
-      setSaveStatus('local-only', 'Save retry needed');
+      state.serverMode = false;
+      if (!state.cloudUser) {
+        setSaveStatus('local-only', 'Saved in browser');
+      }
     } finally {
       state.saveInFlight = false;
       if (state.savePending) {
@@ -413,6 +606,121 @@
         flushSaveToServer();
       }
     }
+  }
+
+  async function flushSaveToCloud() {
+    const cloud = window.HabitCloudSync;
+    if (!cloud || !state.cloudUser) return;
+    if (state.cloudSaveInFlight) {
+      state.cloudSavePending = true;
+      return;
+    }
+    state.cloudSaveInFlight = true;
+    try {
+      const payload = buildCloudPayload(state.journal);
+      await cloud.saveUserJournal(state.cloudUser.uid, payload);
+      setSaveStatus('saved', 'Synced');
+    } catch (err) {
+      console.error('Cloud sync write error:', err);
+      setSaveStatus('local-only', 'Sync error');
+    } finally {
+      state.cloudSaveInFlight = false;
+      if (state.cloudSavePending) {
+        state.cloudSavePending = false;
+        flushSaveToCloud();
+      }
+    }
+  }
+
+  async function handleCloudUserChanged(user) {
+    const prevUser = state.cloudUser;
+    state.cloudUser = user || null;
+    updateAuthUi();
+
+    const cloud = window.HabitCloudSync;
+    if (!cloud) return;
+
+    if (!user) {
+      if (prevUser) {
+        state.journal = structuredClone(DEFAULT_JOURNAL);
+        await loadJournal();
+        renderBook(false);
+      }
+      return;
+    }
+
+    setSaveStatus('saving', 'Syncing…');
+    try {
+      const guestSnapshot = !prevUser && hasDataInJournal(state.journal)
+        ? structuredClone(state.journal)
+        : null;
+
+      const remoteRaw = await cloud.loadUserJournal(user.uid);
+      if (remoteRaw) {
+        if (guestSnapshot) {
+          const { merged, changed } = mergeGuestIntoCloud(remoteRaw, guestSnapshot);
+          state.journal = merged;
+          if (changed) {
+            await cloud.saveUserJournal(user.uid, buildCloudPayload(state.journal));
+          }
+          localStorage.removeItem(STORAGE_BACKUP_KEY);
+        } else {
+          state.journal = normalizeJournal(remoteRaw);
+        }
+      } else {
+        // First time this user connects cloud sync: save current journal to their cloud doc
+        await cloud.saveUserJournal(user.uid, buildCloudPayload(state.journal));
+        localStorage.removeItem(STORAGE_BACKUP_KEY);
+      }
+
+      localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
+      renderBook(false);
+      setSaveStatus('saved', 'Synced');
+
+      cloud.subscribeUserJournal(
+        user.uid,
+        (remoteData) => {
+          if (!remoteData || remoteData.clientWriteId === state.lastClientWriteId) return;
+          const nextJournal = normalizeJournal(remoteData);
+          const active = document.activeElement;
+          const isTypingOnPage = active && active.closest && active.closest('.page');
+          state.journal = nextJournal;
+          localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
+          if (isTypingOnPage) {
+            state.pendingRemoteJournal = true;
+          } else {
+            renderBook(false);
+          }
+          setSaveStatus('saved', 'Synced');
+        },
+        (err) => {
+          console.error('Realtime sync error:', err);
+          setSaveStatus('local-only', formatAuthError(err));
+        }
+      );
+    } catch (err) {
+      console.error('Cloud load failed:', err);
+      const cachedUid = localStorage.getItem(getStorageKey());
+      if (cachedUid) {
+        try {
+          state.journal = normalizeJournal(JSON.parse(cachedUid));
+          renderBook(false);
+        } catch {
+          // Ignore malformed cache
+        }
+      }
+      setSaveStatus('local-only', 'Cloud setup needed');
+      showAuthFeedback(formatAuthError(err));
+    }
+  }
+
+  function initCloudSync() {
+    const cloud = window.HabitCloudSync;
+    if (!cloud || !cloud.isReady || state.cloudObserverBound) return;
+    state.cloudObserverBound = true;
+    cloud.observeAuth((user) => {
+      handleCloudUserChanged(user);
+    });
   }
 
   /* =========================================================
@@ -1301,7 +1609,7 @@
     );
 
     const barHeight = els.deskBar ? els.deskBar.offsetHeight : 60;
-    const penExtra = !isCompact && vw > 1180 ? 52 : 0;
+    const penExtra = !isCompact && vw > 980 ? 52 : 0;
     const availW = Math.max(260, vw - (isCompact ? 22 : 36 + penExtra));
     const availH = Math.max(260, vh - barHeight - (isCompact ? 76 : 98));
 
@@ -1537,6 +1845,9 @@
       `;
       btn.addEventListener('click', () => {
         prefs.penModel = pen.id;
+        if (pen.defaultInk) {
+          prefs.inkColor = pen.defaultInk;
+        }
         applyPreferencesToBody();
         renderCustomizerOptions();
         scheduleSave();
@@ -1816,6 +2127,105 @@
     });
     els.btnDemo.addEventListener('click', loadDemoSpread);
     els.btnBackup.addEventListener('click', () => openModal(els.modalBackup));
+    els.btnAuth.addEventListener('click', () => {
+      showAuthFeedback('');
+      updateAuthUi();
+      openModal(els.modalAuth);
+    });
+
+    els.btnGoogleSignin.addEventListener('click', async () => {
+      const cloud = window.HabitCloudSync;
+      if (!cloud || !cloud.isReady) {
+        showAuthFeedback(
+          cloud?.configMissing
+            ? 'Set FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, and FIREBASE_APP_ID in Vercel Environment Variables first.'
+            : 'Cloud sync SDK is still loading or blocked offline.'
+        );
+        return;
+      }
+      showAuthFeedback('');
+      try {
+        const user = await cloud.signInWithGoogle();
+        if (user) {
+          closeModal(els.modalAuth);
+        }
+      } catch (err) {
+        showAuthFeedback(formatAuthError(err));
+      }
+    });
+
+    els.btnEmailToggle.addEventListener('click', () => {
+      state.isSignUpMode = !state.isSignUpMode;
+      els.btnEmailSubmit.textContent = state.isSignUpMode ? 'Create Account' : 'Sign In';
+      els.btnEmailToggle.textContent = state.isSignUpMode ? 'Back to Sign In' : 'Create Account';
+      els.authPasswordInput.autocomplete = state.isSignUpMode ? 'new-password' : 'current-password';
+      showAuthFeedback('');
+    });
+
+    els.emailAuthForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const cloud = window.HabitCloudSync;
+      if (!cloud || !cloud.isReady) {
+        showAuthFeedback(
+          cloud?.configMissing
+            ? 'Set FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, and FIREBASE_APP_ID in Vercel Environment Variables first.'
+            : 'Cloud sync SDK is unavailable offline.'
+        );
+        return;
+      }
+      const email = els.authEmailInput.value.trim();
+      const password = els.authPasswordInput.value;
+      showAuthFeedback('');
+      try {
+        if (state.isSignUpMode) {
+          await cloud.signUpWithEmail(email, password);
+        } else {
+          await cloud.signInWithEmail(email, password);
+        }
+        els.authPasswordInput.value = '';
+        closeModal(els.modalAuth);
+      } catch (err) {
+        showAuthFeedback(formatAuthError(err));
+      }
+    });
+
+    els.btnResetPassword.addEventListener('click', async () => {
+      const cloud = window.HabitCloudSync;
+      const email = els.authEmailInput.value.trim();
+      if (!cloud || !cloud.isReady) {
+        showAuthFeedback('Cloud sync is not configured yet.');
+        return;
+      }
+      if (!email) {
+        showAuthFeedback('Enter your email address first, then click Forgot password.');
+        return;
+      }
+      try {
+        await cloud.resetPassword(email);
+        showAuthFeedback('Password reset email sent. Check your inbox.', true);
+      } catch (err) {
+        showAuthFeedback(formatAuthError(err));
+      }
+    });
+
+    els.btnSyncNow.addEventListener('click', async () => {
+      await flushSaveToCloud();
+      showAuthFeedback('Synced with cloud.', true);
+    });
+
+    els.btnSignout.addEventListener('click', async () => {
+      const cloud = window.HabitCloudSync;
+      if (!cloud) return;
+      await cloud.signOutUser();
+      closeModal(els.modalAuth);
+    });
+
+    document.addEventListener('focusout', () => {
+      if (state.pendingRemoteJournal) {
+        state.pendingRemoteJournal = false;
+        setTimeout(() => renderBook(false), 60);
+      }
+    });
 
     document.querySelectorAll('.style-tab').forEach((tab) => {
       tab.addEventListener('click', () => switchStyleTab(tab.dataset.tab));
@@ -2013,6 +2423,8 @@
     bindEvents();
     await loadJournal();
     renderBook(false);
+    initCloudSync();
+    window.addEventListener('habit-cloud-ready', initCloudSync);
   }
 
   init();

@@ -7,6 +7,7 @@ const HOST = process.env.HOST || '127.0.0.1';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'journal.json');
+const LOCAL_FIREBASE_FILE = path.join(__dirname, 'firebase-config.local.json');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -140,13 +141,49 @@ function resolvePublicPath(urlPath) {
 }
 
 /**
+ * Resolve Firebase config from environment variables or gitignored firebase-config.local.json.
+ */
+async function readLocalFirebaseConfig() {
+  const fromEnv = {
+    apiKey: process.env.FIREBASE_API_KEY || '',
+    authDomain: process.env.FIREBASE_AUTH_DOMAIN || '',
+    projectId: process.env.FIREBASE_PROJECT_ID || '',
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET || '',
+    messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || '',
+    appId: process.env.FIREBASE_APP_ID || ''
+  };
+  if (fromEnv.apiKey && fromEnv.authDomain && fromEnv.projectId && fromEnv.appId) {
+    return fromEnv;
+  }
+  try {
+    const raw = await fs.readFile(LOCAL_FIREBASE_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.apiKey && parsed.authDomain && parsed.projectId && parsed.appId) {
+      return parsed;
+    }
+  } catch {
+    // No local Firebase config file present
+  }
+  return null;
+}
+
+/**
  * Handle API and static file HTTP requests.
  */
 async function handleRequest(req, res) {
   const urlPath = (req.url || '/').split('?')[0];
 
   if (urlPath === '/api/health' && req.method === 'GET') {
-    return sendJson(res, 200, { ok: true, dataFile: DATA_FILE });
+    return sendJson(res, 200, { ok: true, localDisk: true, dataFile: DATA_FILE });
+  }
+
+  if (urlPath === '/api/firebase-config' && req.method === 'GET') {
+    const firebaseConfig = await readLocalFirebaseConfig();
+    return sendJson(
+      res,
+      200,
+      firebaseConfig ? { configured: true, firebaseConfig } : { configured: false }
+    );
   }
 
   if (urlPath === '/api/journal' && req.method === 'GET') {

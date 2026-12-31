@@ -1,0 +1,218 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection path: /users/{userId}/journal/main
+// Document ID: "main" (literal single document per authenticated user)
+// Ownership: Enforced strictly via path parameter {userId} == request.auth.uid.
+//            No other document IDs, sibling docs, or subcollections are permitted.
+//
+// Fields on /users/{userId}/journal/main:
+//   - version: int (required, must equal 1)
+//   - habits: list<map> (required, 1..40 items; each item map with id, name, optional gapAfter)
+//   - graphConfig: map (required, exact keys: title, min, max, step)
+//       - title: string (required, 1..40 chars)
+//       - min: number (required)
+//       - max: number (required, max > min)
+//       - step: number (required, step > 0)
+//   - headings: map (required, allowed keys: moments, wins, stats, notes, habits; size <= 10; strings 1..60 chars)
+//   - preferences: map (required, allowed keys: fontStyle, tickStyle, inkColor, penModel, penWeight, bookTheme, gridStyle; strings 1..40 chars)
+//   - months: map<string, map> (required, size <= 120; each month entry holds moments, wins, checks, graph, notes, goal, optional customTitle)
+//   - updatedAt: number | timestamp (optional, non-negative number or Firestore timestamp)
+//   - clientWriteId: string (optional, 0..64 chars)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the target user path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify all required top-level fields exist in the written document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Verify the written document contains only allowed top-level fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate an optional string property inside a map with explicit length bounds
+    function isValidOptionalMapString(mapObj, key, minLen, maxLen) {
+      return !(key in mapObj) ||
+        (mapObj[key] is string &&
+         mapObj[key].size() >= minLen &&
+         mapObj[key].size() <= maxLen);
+    }
+
+    // Validate a habit item map shape and field bounds
+    function isValidHabit(habit) {
+      return habit is map &&
+        habit.keys().hasOnly(['id', 'name', 'gapAfter']) &&
+        habit.keys().hasAll(['id', 'name']) &&
+        habit.id is string &&
+        habit.id.size() >= 1 &&
+        habit.id.size() <= 80 &&
+        habit.name is string &&
+        habit.name.size() >= 1 &&
+        habit.name.size() <= 60 &&
+        (!('gapAfter' in habit) || habit.gapAfter is bool);
+    }
+
+    // Validate habits list (1..40 items; Firestore Rules cannot loop over lists,
+    // so list bounds are enforced and the first element structure is verified)
+    function isValidHabits(habits) {
+      return habits is list &&
+        habits.size() >= 1 &&
+        habits.size() <= 40 &&
+        isValidHabit(habits[0]);
+    }
+
+    // Validate vertical line graph configuration
+    function isValidGraphConfig(cfg) {
+      return cfg is map &&
+        cfg.keys().hasOnly(['title', 'min', 'max', 'step']) &&
+        cfg.keys().hasAll(['title', 'min', 'max', 'step']) &&
+        cfg.title is string &&
+        cfg.title.size() >= 1 &&
+        cfg.title.size() <= 40 &&
+        cfg.min is number &&
+        cfg.max is number &&
+        cfg.max > cfg.min &&
+        cfg.step is number &&
+        cfg.step > 0;
+    }
+
+    // Validate customizable journal section headings
+    function isValidHeadings(headings) {
+      return headings is map &&
+        headings.size() <= 10 &&
+        headings.keys().hasOnly(['moments', 'wins', 'stats', 'notes', 'habits']) &&
+        isValidOptionalMapString(headings, 'moments', 1, 60) &&
+        isValidOptionalMapString(headings, 'wins', 1, 60) &&
+        isValidOptionalMapString(headings, 'stats', 1, 60) &&
+        isValidOptionalMapString(headings, 'notes', 1, 60) &&
+        isValidOptionalMapString(headings, 'habits', 1, 60);
+    }
+
+    // Validate pen, font, theme, and grid style preferences
+    function isValidPreferences(prefs) {
+      return prefs is map &&
+        prefs.size() <= 7 &&
+        prefs.keys().hasOnly([
+          'fontStyle',
+          'tickStyle',
+          'inkColor',
+          'penModel',
+          'penWeight',
+          'bookTheme',
+          'gridStyle'
+        ]) &&
+        isValidOptionalMapString(prefs, 'fontStyle', 1, 40) &&
+        isValidOptionalMapString(prefs, 'tickStyle', 1, 40) &&
+        isValidOptionalMapString(prefs, 'inkColor', 1, 40) &&
+        isValidOptionalMapString(prefs, 'penModel', 1, 40) &&
+        isValidOptionalMapString(prefs, 'penWeight', 1, 40) &&
+        isValidOptionalMapString(prefs, 'bookTheme', 1, 40) &&
+        isValidOptionalMapString(prefs, 'gridStyle', 1, 40);
+    }
+
+    // Validate a single month entry map (days 1..31, bounded notes/goals)
+    function isValidMonthEntry(entry) {
+      return entry is map &&
+        entry.keys().hasOnly([
+          'moments',
+          'wins',
+          'checks',
+          'graph',
+          'notes',
+          'goal',
+          'customTitle'
+        ]) &&
+        (!('moments' in entry) || (entry.moments is map && entry.moments.size() <= 31)) &&
+        (!('wins' in entry) || (entry.wins is list && entry.wins.size() <= 20)) &&
+        (!('checks' in entry) || (entry.checks is map && entry.checks.size() <= 31)) &&
+        (!('graph' in entry) || (entry.graph is map && entry.graph.size() <= 31)) &&
+        (!('notes' in entry) || (entry.notes is string && entry.notes.size() <= 20000)) &&
+        (!('goal' in entry) || (entry.goal is string && entry.goal.size() <= 2000)) &&
+        (!('customTitle' in entry) || (entry.customTitle is string && entry.customTitle.size() <= 60));
+    }
+
+    // Validate months map (capped at 120 months = 10 years, plus entry shape check when non-empty)
+    function isValidMonths(months) {
+      return months is map &&
+        months.size() <= 120 &&
+        (months.size() == 0 || isValidMonthEntry(months[months.keys()[0]]));
+    }
+
+    // ===============================================================
+    // Domain Validator (enforced on BOTH create and update)
+    // ===============================================================
+
+    function isValidJournal(data) {
+      return hasOnlyAllowedFields([
+          'version',
+          'habits',
+          'graphConfig',
+          'headings',
+          'preferences',
+          'months',
+          'updatedAt',
+          'clientWriteId'
+        ]) &&
+        hasRequiredFields([
+          'version',
+          'habits',
+          'graphConfig',
+          'headings',
+          'preferences',
+          'months'
+        ]) &&
+        data.version is int &&
+        data.version == 1 &&
+        isValidHabits(data.habits) &&
+        isValidGraphConfig(data.graphConfig) &&
+        isValidHeadings(data.headings) &&
+        isValidPreferences(data.preferences) &&
+        isValidMonths(data.months) &&
+        (!('updatedAt' in data) ||
+          data.updatedAt is timestamp ||
+          (data.updatedAt is number && data.updatedAt >= 0)) &&
+        (!('clientWriteId' in data) ||
+          (data.clientWriteId is string && data.clientWriteId.size() <= 64));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Allow authenticated owners to read, create, update, and delete ONLY
+    // their own /users/{userId}/journal/main document.
+    match /users/{userId}/journal/main {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidJournal(request.resource.data);
+      allow update: if isOwner(userId) && isValidJournal(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny catch-all: forbid access to all other documents, IDs, and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

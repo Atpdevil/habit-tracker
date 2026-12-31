@@ -146,67 +146,67 @@ body.theme-kraft-vintage {
    INK COLORS (LIGHT PAPER + DARK PAPER CONTRAST)
    ========================================================= */
 body.ink-charcoal {
-  --ink: #252321;
+  --ink: #22201e;
   --ink-soft: #59544d;
   --ink-muted: #8f877b;
   --ink-accent: #2c4a6b;
-  --ink-missed: #8b3a32;
+  --ink-missed: #a33329;
 }
 
 body.ink-navy {
-  --ink: #193152;
-  --ink-soft: #41597a;
-  --ink-muted: #768ba8;
-  --ink-accent: #1d4e89;
-  --ink-missed: #943b3b;
+  --ink: #134287;
+  --ink-soft: #36609c;
+  --ink-muted: #6f8fb8;
+  --ink-accent: #1857b5;
+  --ink-missed: #a83333;
 }
 
 body.ink-sepia {
-  --ink: #422719;
-  --ink-soft: #704f3d;
-  --ink-muted: #a18371;
-  --ink-accent: #824124;
-  --ink-missed: #9e3528;
+  --ink: #6b3a1e;
+  --ink-soft: #8a5b3e;
+  --ink-muted: #b08972;
+  --ink-accent: #94481c;
+  --ink-missed: #ad3424;
 }
 
 body.ink-forest {
-  --ink: #1d4530;
-  --ink-soft: #426b54;
-  --ink-muted: #779c87;
-  --ink-accent: #256847;
-  --ink-missed: #963b35;
+  --ink: #15633c;
+  --ink-soft: #38805b;
+  --ink-muted: #6da387;
+  --ink-accent: #1b804e;
+  --ink-missed: #a83630;
 }
 
 body.ink-burgundy {
-  --ink: #5e1d30;
-  --ink-soft: #874759;
-  --ink-muted: #b07b8a;
-  --ink-accent: #882947;
-  --ink-missed: #b5452e;
+  --ink: #8f1d41;
+  --ink-soft: #ab4464;
+  --ink-muted: #c77b93;
+  --ink-accent: #b02551;
+  --ink-missed: #c44a29;
 }
 
 body.ink-cobalt {
-  --ink: #174aa1;
-  --ink-soft: #426db5;
-  --ink-muted: #799ad1;
-  --ink-accent: #1261db;
-  --ink-missed: #a13a35;
+  --ink: #105bc7;
+  --ink-soft: #3f7bd1;
+  --ink-muted: #78a3de;
+  --ink-accent: #1870f0;
+  --ink-missed: #ab3732;
 }
 
 body.ink-violet {
-  --ink: #492878;
-  --ink-soft: #6e5299;
-  --ink-muted: #9b84bf;
-  --ink-accent: #6333ad;
-  --ink-missed: #9c3849;
+  --ink: #642cb3;
+  --ink-soft: #8253c4;
+  --ink-muted: #a986db;
+  --ink-accent: #7e36e3;
+  --ink-missed: #a83649;
 }
 
 body.ink-graphite {
-  --ink: #4c4e54;
-  --ink-soft: #70737b;
-  --ink-muted: #9a9da5;
-  --ink-accent: #3d5673;
-  --ink-missed: #964944;
+  --ink: #5e6169;
+  --ink-soft: #7f828a;
+  --ink-muted: #a4a7ae;
+  --ink-accent: #46607d;
+  --ink-missed: #a34c47;
 }
 
 /* Auto-adjusted luminous inks on Midnight Dark Journal */
@@ -1552,7 +1552,7 @@ body.theme-midnight-slate.grid-minimal .page {
   transform: translateY(-4px) rotate(-1.5deg);
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 980px) {
   .desk-pen {
     display: none;
   }
@@ -2177,6 +2177,111 @@ body.theme-midnight-slate.grid-minimal .page {
 }
 
 /* =========================================================
+   CLOUD SYNC & AUTH MODAL
+   ========================================================= */
+.pill-btn-sync.is-signed-in {
+  border-color: rgba(74, 212, 118, 0.5);
+  background: rgba(56, 199, 101, 0.16);
+}
+
+.google-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid #cfc4ae;
+  background: #fff;
+  color: #25221e;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.google-btn:hover {
+  background: #f5f1e7;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: #7d7365;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #dfd5bf;
+}
+
+.auth-form-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.text-link-btn {
+  align-self: flex-start;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  color: #2c4a6b;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.account-card {
+  padding: 12px;
+  border-radius: 10px;
+  background: #f1ead9;
+  border: 1px solid #dfd5bf;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.account-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #25221e;
+}
+
+.account-email {
+  font-size: 12.5px;
+  color: #5f574b;
+}
+
+.account-sync-badge {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #1c6b3a;
+}
+
+.auth-feedback {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  background: #fcebe9;
+  color: #9e2d24;
+  border: 1px solid #ebcbc7;
+}
+
+.auth-feedback.is-success {
+  background: #e9f7ee;
+  color: #1c6b3a;
+  border-color: #bde3ca;
+}
+
+/* =========================================================
    MOBILE & TABLET RESPONSIVE LAYOUT
    ========================================================= */
 @media (max-width: 900px), (max-height: 560px) {
@@ -2320,11 +2425,29 @@ body.theme-midnight-slate.grid-minimal .page {
 @media print {
   @page {
     size: landscape;
-    margin: 8mm;
+    margin: 6mm;
   }
 
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  :root {
+    --cell: 17px !important;
+  }
+
+  html,
   body {
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
     background: #fff !important;
+    background-image: none !important;
   }
 
   .desk-bar,
@@ -2334,16 +2457,65 @@ body.theme-midnight-slate.grid-minimal .page {
   .pen-loop,
   .ribbon-bookmark,
   .inline-add-habit,
-  .graph-tooltip {
+  .graph-settings-cog,
+  .graph-tooltip,
+  .modal-backdrop {
     display: none !important;
   }
 
   .desk-stage {
-    padding: 0;
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .book-scroll-wrap {
+    display: flex !important;
+    justify-content: center !important;
+    align-items: flex-start !important;
+    overflow: visible !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .book-scene {
+    margin: 0 auto !important;
+    gap: 0 !important;
+  }
+
+  .book-stage-box {
+    width: auto !important;
+    height: auto !important;
+    margin: 0 auto !important;
   }
 
   .book-cover {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
     box-shadow: none !important;
-    background: #222 !important;
+    padding: 7px 8px !important;
+    border-radius: 10px !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  body.mobile-page-left .page-right,
+  body.mobile-page-left .book-spine,
+  body.mobile-page-right .page-left,
+  body.mobile-page-right .book-spine {
+    display: block !important;
+  }
+
+  .page {
+    border: 1px solid rgba(120, 110, 95, 0.35) !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: transparent !important;
+    opacity: 0 !important;
   }
 }
