@@ -1,0 +1,12 @@
+{
+  "name": "habit-tracker-book",
+  "version": "1.0.0",
+  "description": "A local 2D two-page square-grid habit tracker journal with daily memorable moments, habit ticks, and vertical line graph.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

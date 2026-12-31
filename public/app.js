@@ -1,0 +1,2019 @@
+(() => {
+  'use strict';
+
+  const STORAGE_BACKUP_KEY = 'habit_tracker_book_backup_v1';
+  const SVG_UNIT = 24; // Logical viewBox units per grid square
+  const WIN_LINES = 8;
+
+  const DEFAULT_HEADINGS = {
+    moments: 'Memorable Moments',
+    wins: 'Monthly Wins',
+    stats: 'Month Snapshot',
+    notes: 'Notes & Reflection',
+    habits: 'Habits'
+  };
+
+  const FONT_OPTIONS = [
+    { id: 'handwritten', label: 'Patrick Hand', desc: 'Neat Journal Hand', family: "'Patrick Hand', cursive" },
+    { id: 'caveat', label: 'Caveat', desc: 'Expressive Brush Script', family: "'Caveat', cursive" },
+    { id: 'kalam', label: 'Kalam', desc: 'Fountain Pen Script', family: "'Kalam', cursive" },
+    { id: 'indie', label: 'Indie Flower', desc: 'Casual Marker Print', family: "'Indie Flower', cursive" },
+    { id: 'architect', label: 'Architects Daughter', desc: 'Drafting Block Hand', family: "'Architects Daughter', cursive" },
+    { id: 'shadows', label: 'Shadows Into Light', desc: 'Tall Slim Script', family: "'Shadows Into Light', cursive" },
+    { id: 'mono', label: 'JetBrains Mono', desc: 'Ledger Monospace', family: "'JetBrains Mono', monospace" },
+    { id: 'clean', label: 'Inter', desc: 'Crisp Modern Sans', family: "'Inter', sans-serif" }
+  ];
+
+  const INK_OPTIONS = [
+    { id: 'charcoal', label: 'Charcoal', swatch: '#252321' },
+    { id: 'navy', label: 'Navy', swatch: '#193152' },
+    { id: 'sepia', label: 'Espresso', swatch: '#422719' },
+    { id: 'forest', label: 'Forest', swatch: '#1d4530' },
+    { id: 'burgundy', label: 'Burgundy', swatch: '#5e1d30' },
+    { id: 'cobalt', label: 'Cobalt', swatch: '#174aa1' },
+    { id: 'violet', label: 'Amethyst', swatch: '#492878' },
+    { id: 'graphite', label: 'Graphite', swatch: '#5b5e66' }
+  ];
+
+  const PEN_MODELS = [
+    { id: 'matte-black', label: 'Matte Black', preview: 'linear-gradient(180deg,#2d2d31,#141416)' },
+    { id: 'brass-gold', label: 'Brushed Brass', preview: 'linear-gradient(180deg,#e1c06c,#8b6d2d)' },
+    { id: 'silver-chrome', label: 'Steel Chrome', preview: 'linear-gradient(180deg,#d8dde6,#7a7f87)' },
+    { id: 'wooden-pencil', label: 'Cedar Pencil', preview: 'linear-gradient(180deg,#e89ca2 0 25%,#d89248 25% 100%)' },
+    { id: 'navy-lacquer', label: 'Navy & Gold', preview: 'linear-gradient(180deg,#2b4a7a,#13223b)' },
+    { id: 'sakura-pastel', label: 'Coral Gel', preview: 'linear-gradient(180deg,#e07c86,#9e4650)' }
+  ];
+
+  const BOOK_THEMES = [
+    { id: 'classic-walnut', label: 'Classic Cream & Walnut', cover: '#23201d', paper: '#f6f0e2' },
+    { id: 'midnight-slate', label: 'Midnight Dark Journal', cover: '#121316', paper: '#1d2026' },
+    { id: 'sage-linen', label: 'Botanical Sage Linen', cover: '#445746', paper: '#f6f4ea' },
+    { id: 'rosewood-blush', label: 'Blush Linen & Rose', cover: '#744d54', paper: '#fbf4f1' },
+    { id: 'blueprint-studio', label: 'Blueprint Studio Pad', cover: '#273445', paper: '#eef5fc' },
+    { id: 'kraft-vintage', label: 'Vintage Kraft & Brass', cover: '#523522', paper: '#e7d5b7' }
+  ];
+
+  const GRID_STYLES = [
+    { id: 'square', label: 'Classic Square Grid' },
+    { id: 'major-5', label: '5×5 Engineer Grid' },
+    { id: 'dots', label: 'Bullet Journal Dot Grid' },
+    { id: 'minimal', label: 'Minimal Light Grid' }
+  ];
+
+  const DEFAULT_JOURNAL = {
+    version: 1,
+    habits: [
+      { id: 'h-exercise', name: 'Exercise', gapAfter: false },
+      { id: 'h-water', name: 'Drink Water', gapAfter: false },
+      { id: 'h-journal', name: 'Journaling', gapAfter: false },
+      { id: 'h-med', name: 'Morning Med', gapAfter: true },
+      { id: 'h-nophone', name: 'No Phone 1h', gapAfter: false },
+      { id: 'h-nosugar', name: 'No Sugar', gapAfter: false },
+      { id: 'h-read', name: 'Read', gapAfter: false },
+      { id: 'h-plan', name: 'Daily Plan', gapAfter: true },
+      { id: 'h-floss', name: 'Floss', gapAfter: false }
+    ],
+    graphConfig: {
+      title: 'Sleep (hrs)',
+      min: 4,
+      max: 9,
+      step: 0.5
+    },
+    headings: { ...DEFAULT_HEADINGS },
+    preferences: {
+      fontStyle: 'handwritten',
+      tickStyle: 'hatch',
+      inkColor: 'charcoal',
+      penModel: 'matte-black',
+      penWeight: 'medium',
+      bookTheme: 'classic-walnut',
+      gridStyle: 'square'
+    },
+    months: {}
+  };
+
+  // Subtle variations of hand-drawn ink shading inside a 24x24 square
+  const HATCH_PATHS = [
+    'M4 19 L19 4 M4 12 L12 4 M11 20 L20 11 M5 6 L18 19 M4 15 L15 4 M9 20 L20 9',
+    'M5 20 L20 5 M4 14 L14 4 M12 20 L20 12 M4 8 L16 20 M6 4 L20 18',
+    'M4 18 L18 4 M4 11 L11 4 M10 20 L20 10 M5 5 L19 19 M4 16 L16 4',
+    'M5 19 L19 5 M4 13 L13 4 M12 19 L19 12 M6 6 L18 18 M8 20 L20 8'
+  ];
+
+  const state = {
+    journal: structuredClone(DEFAULT_JOURNAL),
+    currentMonth: getTodayMonthKey(),
+    penMode: 'done', // 'done' | 'missed'
+    mobileViewMode: 'rotated', // 'rotated' | 'left' | 'right'
+    mobileZoomed: false,
+    isRotated90: false,
+    serverMode: true,
+    saveTimer: null,
+    saveInFlight: false,
+    savePending: false,
+    hoveredDay: null
+  };
+
+  // Cached DOM references
+  const els = {
+    deskBar: document.querySelector('.desk-bar'),
+    bookScrollWrap: document.getElementById('book-scroll-wrap'),
+    bookStageBox: document.getElementById('book-stage-box'),
+    leftGrid: document.getElementById('left-page-grid'),
+    rightGrid: document.getElementById('right-page-grid'),
+    bookCover: document.getElementById('book-cover'),
+    monthPicker: document.getElementById('month-picker'),
+    btnPrevMonth: document.getElementById('btn-prev-month'),
+    btnNextMonth: document.getElementById('btn-next-month'),
+    btnToday: document.getElementById('btn-today'),
+    btnViewRotated: document.getElementById('btn-view-rotated'),
+    btnViewLeft: document.getElementById('btn-view-left'),
+    btnViewRight: document.getElementById('btn-view-right'),
+    btnViewZoom: document.getElementById('btn-view-zoom'),
+    btnModeDone: document.getElementById('btn-mode-done'),
+    btnModeMissed: document.getElementById('btn-mode-missed'),
+    btnHabits: document.getElementById('btn-habits'),
+    btnGraphSettings: document.getElementById('btn-graph-settings'),
+    btnStyle: document.getElementById('btn-style'),
+    toolbarInkDot: document.getElementById('toolbar-ink-dot'),
+    deskPen: document.getElementById('desk-pen'),
+    btnDemo: document.getElementById('btn-demo'),
+    btnBackup: document.getElementById('btn-backup'),
+    saveStatus: document.getElementById('save-status'),
+    saveStatusMobile: document.getElementById('save-status-mobile'),
+    saveStatusText: document.getElementById('save-status-text'),
+    welcomeTip: document.getElementById('welcome-tip'),
+    btnTipDemo: document.getElementById('btn-tip-demo'),
+    btnTipDismiss: document.getElementById('btn-tip-dismiss'),
+    graphTooltip: document.getElementById('graph-tooltip'),
+    // Modals
+    modalHabits: document.getElementById('modal-habits'),
+    addHabitForm: document.getElementById('add-habit-form'),
+    newHabitName: document.getElementById('new-habit-name'),
+    habitManagerList: document.getElementById('habit-manager-list'),
+    modalGraph: document.getElementById('modal-graph'),
+    graphSettingsForm: document.getElementById('graph-settings-form'),
+    graphTitleInput: document.getElementById('graph-title-input'),
+    graphMinInput: document.getElementById('graph-min-input'),
+    graphMaxInput: document.getElementById('graph-max-input'),
+    graphStepInput: document.getElementById('graph-step-input'),
+    modalStyle: document.getElementById('modal-style'),
+    penModelGrid: document.getElementById('pen-model-grid'),
+    inkColorGrid: document.getElementById('ink-color-grid'),
+    prefWeight: document.getElementById('pref-weight'),
+    prefTick: document.getElementById('pref-tick'),
+    fontOptionGrid: document.getElementById('font-option-grid'),
+    bookThemeGrid: document.getElementById('book-theme-grid'),
+    gridStyleGrid: document.getElementById('grid-style-grid'),
+    headingInputMoments: document.getElementById('heading-input-moments'),
+    headingInputWins: document.getElementById('heading-input-wins'),
+    headingInputStats: document.getElementById('heading-input-stats'),
+    headingInputNotes: document.getElementById('heading-input-notes'),
+    headingInputHabits: document.getElementById('heading-input-habits'),
+    headingInputGraph: document.getElementById('heading-input-graph'),
+    headingInputMonth: document.getElementById('heading-input-month'),
+    btnResetHeadings: document.getElementById('btn-reset-headings'),
+    modalBackup: document.getElementById('modal-backup'),
+    btnExportJson: document.getElementById('btn-export-json'),
+    inputImportJson: document.getElementById('input-import-json'),
+    btnPrintSpread: document.getElementById('btn-print-spread'),
+    btnClearMonth: document.getElementById('btn-clear-month')
+  };
+
+  /* =========================================================
+     DATE & DATA HELPERS
+     ========================================================= */
+  function getTodayParts() {
+    const now = new Date();
+    return {
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      day: now.getDate()
+    };
+  }
+
+  function getTodayMonthKey() {
+    const { year, month } = getTodayParts();
+    return `${year}-${String(month).padStart(2, '0')}`;
+  }
+
+  function parseMonthKey(key) {
+    const [y, m] = key.split('-').map(Number);
+    return { year: y, month: m };
+  }
+
+  function shiftMonthKey(key, delta) {
+    const { year, month } = parseMonthKey(key);
+    const d = new Date(year, month - 1 + delta, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function getDaysInMonth(key) {
+    const { year, month } = parseMonthKey(key);
+    return new Date(year, month, 0).getDate();
+  }
+
+  function formatMonthTitle(key) {
+    const { year, month } = parseMonthKey(key);
+    return new Date(year, month - 1, 1).toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric'
+    });
+  }
+
+  function isWeekend(key, day) {
+    const { year, month } = parseMonthKey(key);
+    const wd = new Date(year, month - 1, day).getDay();
+    return wd === 0 || wd === 6;
+  }
+
+  function isToday(key, day) {
+    const t = getTodayParts();
+    const { year, month } = parseMonthKey(key);
+    return year === t.year && month === t.month && day === t.day;
+  }
+
+  function normalizeJournal(raw) {
+    const base = structuredClone(DEFAULT_JOURNAL);
+    if (!raw || typeof raw !== 'object') return base;
+    if (Array.isArray(raw.habits) && raw.habits.length > 0) {
+      base.habits = raw.habits.map((h, i) => ({
+        id: String(h.id || `h-${i}-${Date.now()}`),
+        name: String(h.name || 'Habit').slice(0, 28),
+        gapAfter: Boolean(h.gapAfter)
+      }));
+    }
+    if (raw.graphConfig && typeof raw.graphConfig === 'object') {
+      const min = Number(raw.graphConfig.min);
+      const max = Number(raw.graphConfig.max);
+      const step = Number(raw.graphConfig.step);
+      base.graphConfig = {
+        title: String(raw.graphConfig.title || 'Sleep (hrs)').slice(0, 28),
+        min: Number.isFinite(min) ? min : 4,
+        max: Number.isFinite(max) && max > (Number.isFinite(min) ? min : 4) ? max : 9,
+        step: [0.25, 0.5, 1].includes(step) ? step : 0.5
+      };
+    }
+    if (raw.headings && typeof raw.headings === 'object') {
+      Object.keys(DEFAULT_HEADINGS).forEach((k) => {
+        const val = typeof raw.headings[k] === 'string' ? raw.headings[k].trim() : '';
+        base.headings[k] = val ? val.slice(0, 28) : DEFAULT_HEADINGS[k];
+      });
+    }
+    if (raw.preferences && typeof raw.preferences === 'object') {
+      const validFonts = FONT_OPTIONS.map((f) => f.id);
+      const validInks = INK_OPTIONS.map((i) => i.id);
+      const validPens = PEN_MODELS.map((p) => p.id);
+      const validThemes = BOOK_THEMES.map((t) => t.id);
+      const validGrids = GRID_STYLES.map((g) => g.id);
+      const validTicks = ['hatch', 'check', 'solid', 'cross', 'circle', 'star'];
+
+      base.preferences = {
+        fontStyle: validFonts.includes(raw.preferences.fontStyle)
+          ? raw.preferences.fontStyle
+          : 'handwritten',
+        tickStyle: validTicks.includes(raw.preferences.tickStyle)
+          ? raw.preferences.tickStyle
+          : 'hatch',
+        inkColor: validInks.includes(raw.preferences.inkColor)
+          ? raw.preferences.inkColor
+          : 'charcoal',
+        penModel: validPens.includes(raw.preferences.penModel)
+          ? raw.preferences.penModel
+          : 'matte-black',
+        penWeight: ['fine', 'medium', 'bold'].includes(raw.preferences.penWeight)
+          ? raw.preferences.penWeight
+          : 'medium',
+        bookTheme: validThemes.includes(raw.preferences.bookTheme)
+          ? raw.preferences.bookTheme
+          : 'classic-walnut',
+        gridStyle: validGrids.includes(raw.preferences.gridStyle)
+          ? raw.preferences.gridStyle
+          : 'square'
+      };
+    }
+    if (raw.months && typeof raw.months === 'object') {
+      base.months = raw.months;
+    }
+    return base;
+  }
+
+  function ensureMonthData(key) {
+    if (!state.journal.months[key]) {
+      state.journal.months[key] = {
+        moments: {},
+        wins: [],
+        checks: {},
+        graph: {},
+        notes: '',
+        goal: ''
+      };
+    }
+    const m = state.journal.months[key];
+    m.moments = m.moments || {};
+    m.wins = Array.isArray(m.wins) ? m.wins : [];
+    m.checks = m.checks || {};
+    m.graph = m.graph || {};
+    m.notes = typeof m.notes === 'string' ? m.notes : '';
+    m.goal = typeof m.goal === 'string' ? m.goal : '';
+    return m;
+  }
+
+  function isJournalEmpty() {
+    const months = state.journal.months || {};
+    return Object.values(months).every((m) => {
+      if (!m) return true;
+      const hasMoment = Object.values(m.moments || {}).some((v) => String(v || '').trim() !== '');
+      const hasWin = (m.wins || []).some((v) => String(v || '').trim() !== '');
+      const hasCheck = Object.values(m.checks || {}).some((dayObj) =>
+        Object.values(dayObj || {}).some(Boolean)
+      );
+      const hasGraph = Object.keys(m.graph || {}).length > 0;
+      const hasText = Boolean((m.notes || '').trim() || (m.goal || '').trim());
+      return !(hasMoment || hasWin || hasCheck || hasGraph || hasText);
+    });
+  }
+
+  /* =========================================================
+     PERSISTENCE (LOCAL FILE SERVER + LOCALSTORAGE MIRROR)
+     ========================================================= */
+  function setSaveStatus(mode, text) {
+    els.saveStatus.className = `save-status save-status-desktop ${mode}`;
+    els.saveStatusText.textContent = text;
+    if (els.saveStatusMobile) {
+      els.saveStatusMobile.className = `save-status save-status-mobile ${mode}`;
+      els.saveStatusMobile.title = text;
+    }
+  }
+
+  async function loadJournal() {
+    try {
+      const res = await fetch('/api/journal', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      state.journal = normalizeJournal(data);
+      state.serverMode = true;
+      localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(state.journal));
+      setSaveStatus('saved', 'Saved locally');
+    } catch {
+      state.serverMode = false;
+      const cached = localStorage.getItem(STORAGE_BACKUP_KEY);
+      if (cached) {
+        try {
+          state.journal = normalizeJournal(JSON.parse(cached));
+        } catch {
+          state.journal = structuredClone(DEFAULT_JOURNAL);
+        }
+      }
+      setSaveStatus('local-only', 'Browser storage');
+    }
+  }
+
+  function scheduleSave() {
+    try {
+      localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(state.journal));
+    } catch {
+      // Ignore storage quota issues
+    }
+
+    if (!state.serverMode) {
+      setSaveStatus('local-only', 'Saved in browser');
+      return;
+    }
+
+    setSaveStatus('saving', 'Saving…');
+    if (state.saveTimer) clearTimeout(state.saveTimer);
+    state.saveTimer = setTimeout(() => {
+      state.saveTimer = null;
+      flushSaveToServer();
+    }, 220);
+  }
+
+  async function flushSaveToServer() {
+    if (!state.serverMode) return;
+    if (state.saveInFlight) {
+      state.savePending = true;
+      return;
+    }
+    state.saveInFlight = true;
+    try {
+      const res = await fetch('/api/journal', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state.journal)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setSaveStatus('saved', 'Saved locally');
+    } catch {
+      setSaveStatus('local-only', 'Save retry needed');
+    } finally {
+      state.saveInFlight = false;
+      if (state.savePending) {
+        state.savePending = false;
+        flushSaveToServer();
+      }
+    }
+  }
+
+  /* =========================================================
+     RIGHT PAGE COLUMN GEOMETRY
+     ========================================================= */
+  function computeRightLayout(habits, graphConfig) {
+    let col = 1; // col 0 = 1-cell spine margin
+    const habitCols = [];
+
+    habits.forEach((habit, idx) => {
+      habitCols.push({ habit, col, idx });
+      col += 1;
+      if (habit.gapAfter && idx < habits.length - 1) {
+        col += 1;
+      }
+    });
+
+    const habitsStartCol = 1;
+    const habitsEndCol = col;
+    const graphStartCol = col + 1;
+
+    const span = graphConfig.max - graphConfig.min;
+    const isCleanIntegerSpan =
+      Number.isInteger(graphConfig.min) &&
+      Number.isInteger(graphConfig.max) &&
+      span >= 2 &&
+      span <= 8;
+
+    const graphCols = isCleanIntegerSpan ? span + 1 : 6;
+    const ticks = [];
+    if (isCleanIntegerSpan) {
+      for (let v = graphConfig.min; v <= graphConfig.max; v += 1) {
+        ticks.push(v);
+      }
+    } else {
+      const tickCount = 6;
+      for (let i = 0; i < tickCount; i += 1) {
+        const val = graphConfig.min + (span * i) / (tickCount - 1);
+        ticks.push(Math.round(val * 10) / 10);
+      }
+    }
+
+    const graphEndCol = graphStartCol + graphCols;
+    const totalCols = Math.max(24, graphEndCol + 2);
+    const goalCol = totalCols - 2;
+
+    return {
+      habitCols,
+      habitsStartCol,
+      habitsEndCol,
+      graphStartCol,
+      graphCols,
+      graphEndCol,
+      ticks,
+      goalCol,
+      totalCols
+    };
+  }
+
+  /* =========================================================
+     STATS CALCULATION
+     ========================================================= */
+  function computeMonthStats(monthKey) {
+    const monthData = ensureMonthData(monthKey);
+    const daysInMonth = getDaysInMonth(monthKey);
+    const habits = state.journal.habits;
+
+    let totalDone = 0;
+    const totalPossible = daysInMonth * habits.length;
+    const habitCounts = {};
+    const habitStreaks = {};
+
+    habits.forEach((h) => {
+      habitCounts[h.id] = 0;
+      habitStreaks[h.id] = { current: 0, best: 0 };
+    });
+
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const dayChecks = monthData.checks[d] || {};
+      habits.forEach((h) => {
+        if (dayChecks[h.id] === 'done') {
+          totalDone += 1;
+          habitCounts[h.id] += 1;
+          habitStreaks[h.id].current += 1;
+          if (habitStreaks[h.id].current > habitStreaks[h.id].best) {
+            habitStreaks[h.id].best = habitStreaks[h.id].current;
+          }
+        } else {
+          habitStreaks[h.id].current = 0;
+        }
+      });
+    }
+
+    let topHabitName = '—';
+    let topHabitCount = 0;
+    let bestStreak = 0;
+
+    habits.forEach((h) => {
+      if (habitCounts[h.id] > topHabitCount) {
+        topHabitCount = habitCounts[h.id];
+        topHabitName = h.name;
+      }
+      if (habitStreaks[h.id].best > bestStreak) {
+        bestStreak = habitStreaks[h.id].best;
+      }
+    });
+
+    const graphValues = [];
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const val = monthData.graph[d];
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        graphValues.push(val);
+      }
+    }
+    const avgMetric = graphValues.length
+      ? (graphValues.reduce((a, b) => a + b, 0) / graphValues.length).toFixed(1)
+      : '—';
+
+    const pct = totalPossible > 0 ? Math.round((totalDone / totalPossible) * 100) : 0;
+
+    return {
+      totalDone,
+      totalPossible,
+      pct,
+      topHabitLabel: topHabitCount > 0 ? `${topHabitName} (${topHabitCount})` : '—',
+      bestStreak: bestStreak > 0 ? `${bestStreak}d` : '—',
+      avgMetric,
+      loggedGraphDays: graphValues.length
+    };
+  }
+
+  /* =========================================================
+     SVG TICK RENDERERS
+     ========================================================= */
+  function createTickSvg(status, day, habitIdx) {
+    if (!status) return '';
+    const style = state.journal.preferences.tickStyle;
+
+    if (status === 'missed') {
+      return `<svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="tick-missed" d="M7 7 L17 17 M17 7 L7 17" />
+      </svg>`;
+    }
+
+    if (style === 'check') {
+      return `<svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="tick-check" d="M5.5 12.5 L10 17 L18.5 7" />
+      </svg>`;
+    }
+
+    if (style === 'solid') {
+      return `<svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect class="tick-solid" x="3.5" y="3.5" width="17" height="17" rx="2" />
+      </svg>`;
+    }
+
+    if (style === 'cross') {
+      return `<svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="tick-cross" d="M5.5 5.5 L18.5 18.5 M18.5 5.5 L5.5 18.5" />
+      </svg>`;
+    }
+
+    if (style === 'circle') {
+      return `<svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle class="tick-circle" cx="12" cy="12" r="7" />
+      </svg>`;
+    }
+
+    if (style === 'star') {
+      return `<svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="tick-star" d="M12 3.8 L14.4 9 L20 9.6 L15.8 13.4 L17 19 L12 16 L7 19 L8.2 13.4 L4 9.6 L9.6 9 Z" />
+      </svg>`;
+    }
+
+    // Default: organic hand-scribbled ink hatch matching the physical journal look
+    const variant = HATCH_PATHS[(day * 31 + habitIdx * 17) % HATCH_PATHS.length];
+    return `<svg viewBox="0 0 24 24" aria-hidden="true">
+      <path class="tick-hatch" d="${variant}" />
+    </svg>`;
+  }
+
+  /* =========================================================
+     INLINE EDITABLE HEADINGS HELPER
+     ========================================================= */
+  function createEditableHeading({ text, defaultText, maxLength = 26, extraClass = '', onCommit }) {
+    const span = document.createElement('span');
+    span.className = `heading-editable ${extraClass}`.trim();
+    span.textContent = text || defaultText;
+    span.setAttribute('role', 'button');
+    span.setAttribute('tabindex', '0');
+    span.title = 'Click to edit heading';
+
+    function startEditing() {
+      if (span.dataset.editing === '1') return;
+      span.dataset.editing = '1';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.maxLength = maxLength;
+      input.className = `heading-inline-input ${extraClass}`.trim();
+      input.value = span.textContent;
+      input.setAttribute('aria-label', `Edit heading ${span.textContent}`);
+
+      const parent = span.parentNode;
+      if (!parent) return;
+      parent.replaceChild(input, span);
+      input.focus();
+      input.select();
+
+      let finished = false;
+      function finish(save) {
+        if (finished) return;
+        finished = true;
+        delete span.dataset.editing;
+        const nextVal = save ? input.value.trim() : span.textContent;
+        const resolved = nextVal || defaultText;
+        span.textContent = resolved;
+        if (input.parentNode === parent) {
+          parent.replaceChild(span, input);
+        }
+        if (save) {
+          onCommit(nextVal);
+        }
+      }
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          finish(true);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(false);
+        }
+      });
+
+      input.addEventListener('blur', () => finish(true));
+    }
+
+    span.addEventListener('click', (e) => {
+      e.stopPropagation();
+      startEditing();
+    });
+
+    span.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        startEditing();
+      }
+    });
+
+    return span;
+  }
+
+  /* =========================================================
+     RENDER: LEFT PAGE (DAYS + MEMORABLE MOMENTS + WINS + STATS)
+     ========================================================= */
+  function renderLeftPage() {
+    const key = state.currentMonth;
+    const monthData = ensureMonthData(key);
+    const daysInMonth = getDaysInMonth(key);
+    const headings = state.journal.headings;
+    const container = els.leftGrid;
+    container.innerHTML = '';
+
+    // Month & Year Title (inline editable per month)
+    const defaultMonthTitle = formatMonthTitle(key);
+    const headingWrap = document.createElement('div');
+    headingWrap.className = 'month-heading-wrap';
+    const headingText = document.createElement('div');
+    headingText.className = 'month-heading-text';
+    headingText.appendChild(
+      createEditableHeading({
+        text: monthData.customTitle || defaultMonthTitle,
+        defaultText: defaultMonthTitle,
+        maxLength: 28,
+        extraClass: 'is-month-title',
+        onCommit: (val) => {
+          if (val && val !== defaultMonthTitle) {
+            monthData.customTitle = val;
+          } else {
+            delete monthData.customTitle;
+          }
+          scheduleSave();
+        }
+      })
+    );
+    headingWrap.appendChild(headingText);
+    container.appendChild(headingWrap);
+
+    // Editable Section Headings
+    const leftHeadingConfigs = [
+      { key: 'moments', className: 'heading-moments', max: 28 },
+      { key: 'wins', className: 'heading-wins', max: 24 },
+      { key: 'stats', className: 'heading-stats', max: 24 },
+      { key: 'notes', className: 'heading-notes', max: 24 }
+    ];
+
+    leftHeadingConfigs.forEach(({ key: hKey, className, max }) => {
+      const box = document.createElement('div');
+      box.className = `section-heading ${className}`;
+      box.appendChild(
+        createEditableHeading({
+          text: headings[hKey],
+          defaultText: DEFAULT_HEADINGS[hKey],
+          maxLength: max,
+          onCommit: (val) => {
+            headings[hKey] = val || DEFAULT_HEADINGS[hKey];
+            scheduleSave();
+          }
+        })
+      );
+      container.appendChild(box);
+    });
+
+    // Day rows (1..daysInMonth) aligned at row = 6 + d - 1
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const row = document.createElement('div');
+      row.className = 'day-row';
+      row.dataset.dayRow = String(d);
+      row.style.top = `calc(${6 + d - 1} * var(--cell))`;
+      row.style.left = 'calc(1 * var(--cell))';
+      row.style.width = 'calc(13 * var(--cell))';
+      if (isWeekend(key, d)) row.classList.add('is-weekend');
+      if (isToday(key, d)) row.classList.add('is-today');
+
+      const dayNum = document.createElement('div');
+      dayNum.className = 'day-number';
+      dayNum.textContent = String(d);
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'moment-input';
+      input.value = monthData.moments[d] || '';
+      input.placeholder = `Day ${d} highlight...`;
+      input.setAttribute('aria-label', `Day ${d} memorable moment`);
+      input.dataset.day = String(d);
+
+      input.addEventListener('input', (e) => {
+        const val = e.target.value;
+        if (val) {
+          monthData.moments[d] = val;
+        } else {
+          delete monthData.moments[d];
+        }
+        scheduleSave();
+      });
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const next = container.querySelector(`.moment-input[data-day="${d + 1}"]`);
+          if (next) next.focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          const prev = container.querySelector(`.moment-input[data-day="${d - 1}"]`);
+          if (prev) prev.focus();
+        }
+      });
+
+      row.addEventListener('mouseenter', () => highlightDayRow(d));
+      row.addEventListener('mouseleave', () => highlightDayRow(null));
+
+      row.appendChild(dayNum);
+      row.appendChild(input);
+      container.appendChild(row);
+    }
+
+    // Monthly Wins (rows 6..13)
+    for (let i = 0; i < WIN_LINES; i += 1) {
+      const winRow = document.createElement('div');
+      winRow.className = 'win-row';
+      winRow.style.top = `calc(${6 + i} * var(--cell))`;
+
+      const bullet = document.createElement('span');
+      bullet.className = 'win-bullet';
+      bullet.textContent = '•';
+
+      const winInput = document.createElement('input');
+      winInput.type = 'text';
+      winInput.className = 'win-input';
+      winInput.value = monthData.wins[i] || '';
+      winInput.placeholder = i === 0 ? 'Biggest win...' : '';
+      winInput.dataset.winIdx = String(i);
+      winInput.setAttribute('aria-label', `Monthly win ${i + 1}`);
+
+      winInput.addEventListener('input', (e) => {
+        monthData.wins[i] = e.target.value;
+        scheduleSave();
+      });
+
+      winInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const next = container.querySelector(`.win-input[data-win-idx="${i + 1}"]`);
+          if (next) next.focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          const prev = container.querySelector(`.win-input[data-win-idx="${i - 1}"]`);
+          if (prev) prev.focus();
+        }
+      });
+
+      winRow.appendChild(bullet);
+      winRow.appendChild(winInput);
+      container.appendChild(winRow);
+    }
+
+    // Month Snapshot Stats block
+    const statsBlock = document.createElement('div');
+    statsBlock.className = 'stats-block';
+    statsBlock.id = 'stats-block';
+    container.appendChild(statsBlock);
+    updateStatsBlock();
+
+    // Notes & Reflection textarea aligned to grid rows
+    const notesArea = document.createElement('textarea');
+    notesArea.className = 'notes-textarea';
+    notesArea.value = monthData.notes || '';
+    notesArea.placeholder = 'Jot monthly reflections or gratitude here...';
+    notesArea.setAttribute('aria-label', 'Monthly notes and reflection');
+    notesArea.addEventListener('input', (e) => {
+      monthData.notes = e.target.value;
+      scheduleSave();
+    });
+    container.appendChild(notesArea);
+  }
+
+  function updateStatsBlock() {
+    const statsBlock = document.getElementById('stats-block');
+    if (!statsBlock) return;
+    const s = computeMonthStats(state.currentMonth);
+    const graphTitle = state.journal.graphConfig.title;
+
+    statsBlock.innerHTML = `
+      <div class="stat-line"><span>Checked</span><span class="stat-value">${s.totalDone}/${s.totalPossible} (${s.pct}%)</span></div>
+      <div class="stat-line"><span>Top Habit</span><span class="stat-value">${escapeHtml(s.topHabitLabel)}</span></div>
+      <div class="stat-line"><span>Best Streak</span><span class="stat-value">${s.bestStreak}</span></div>
+      <div class="stat-line"><span>Avg ${escapeHtml(graphTitle.split(' ')[0])}</span><span class="stat-value">${s.avgMetric}</span></div>
+      <div class="stat-legend"><span class="legend-item"><i class="legend-mark legend-done"></i>Done</span><span class="legend-item"><i class="legend-mark legend-missed">×</i>Missed</span><span class="legend-item"><i class="legend-mark legend-dot"></i>Graph</span></div>
+    `;
+  }
+
+  /* =========================================================
+     RENDER: RIGHT PAGE (HABITS MATRIX + VERTICAL GRAPH + GOAL)
+     ========================================================= */
+  function renderRightPage() {
+    const key = state.currentMonth;
+    const monthData = ensureMonthData(key);
+    const daysInMonth = getDaysInMonth(key);
+    const habits = state.journal.habits;
+    const graphConfig = state.journal.graphConfig;
+    const layout = computeRightLayout(habits, graphConfig);
+
+    document.documentElement.style.setProperty('--right-cols', String(layout.totalCols));
+
+    const container = els.rightGrid;
+    container.innerHTML = '';
+
+    // Row bands on right page so Today + Hover sync across spine
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const band = document.createElement('div');
+      band.className = 'day-row right-day-band';
+      band.dataset.dayRow = String(d);
+      band.style.top = `calc(${6 + d - 1} * var(--cell))`;
+      band.style.left = `calc(${layout.habitsStartCol} * var(--cell))`;
+      band.style.width = `calc(${layout.graphEndCol - layout.habitsStartCol} * var(--cell))`;
+      band.style.pointerEvents = 'none';
+      if (isToday(key, d)) band.classList.add('is-today');
+      container.appendChild(band);
+    }
+
+    // "Habits" Super Header (inline editable) + Quick Add Button
+    const habitsSpanCols = Math.max(3, layout.habitsEndCol - layout.habitsStartCol);
+    const superHeader = document.createElement('div');
+    superHeader.className = 'habits-super-header';
+    superHeader.style.left = `calc(${layout.habitsStartCol} * var(--cell))`;
+    superHeader.style.width = `calc(${habitsSpanCols} * var(--cell))`;
+
+    const titleEl = createEditableHeading({
+      text: state.journal.headings.habits,
+      defaultText: DEFAULT_HEADINGS.habits,
+      maxLength: 24,
+      onCommit: (val) => {
+        state.journal.headings.habits = val || DEFAULT_HEADINGS.habits;
+        scheduleSave();
+      }
+    });
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'inline-add-habit';
+    addBtn.textContent = '+';
+    addBtn.title = 'Add or manage habits';
+    addBtn.addEventListener('click', () => openHabitsModal(true));
+
+    superHeader.appendChild(titleEl);
+    superHeader.appendChild(addBtn);
+    container.appendChild(superHeader);
+
+    // Habit Column Headers + Column Frames + Daily Squares
+    layout.habitCols.forEach(({ habit, col, idx }) => {
+      const header = document.createElement('div');
+      header.className = 'habit-col-header';
+      header.style.left = `calc(${col} * var(--cell))`;
+      header.title = `${habit.name} (click to manage habits)`;
+      header.addEventListener('click', () => openHabitsModal(false));
+
+      const label = document.createElement('span');
+      label.className = 'habit-col-label';
+      label.textContent = habit.name;
+      header.appendChild(label);
+      container.appendChild(header);
+
+      // Subtle frame around habit column
+      const frame = document.createElement('div');
+      frame.className = 'habit-col-frame';
+      frame.style.left = `calc(${col} * var(--cell))`;
+      frame.style.top = 'calc(6 * var(--cell))';
+      frame.style.height = `calc(${daysInMonth} * var(--cell))`;
+      frame.style.borderTop = '1.5px solid rgba(70, 62, 50, 0.45)';
+      frame.style.borderBottom = '1px solid rgba(70, 62, 50, 0.35)';
+      container.appendChild(frame);
+
+      for (let d = 1; d <= daysInMonth; d += 1) {
+        const cellBtn = document.createElement('button');
+        cellBtn.type = 'button';
+        cellBtn.className = 'habit-cell';
+        cellBtn.style.left = `calc(${col} * var(--cell))`;
+        cellBtn.style.top = `calc(${6 + d - 1} * var(--cell))`;
+        cellBtn.dataset.day = String(d);
+        cellBtn.dataset.habitId = habit.id;
+        cellBtn.setAttribute('aria-label', `Day ${d}, ${habit.name}`);
+
+        const status = monthData.checks[d]?.[habit.id] || '';
+        applyCellState(cellBtn, status, d, idx);
+
+        cellBtn.addEventListener('click', (e) => {
+          const targetMode = e.shiftKey ? 'missed' : state.penMode;
+          toggleHabitCell(d, habit.id, idx, targetMode, cellBtn);
+        });
+
+        cellBtn.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          toggleHabitCell(d, habit.id, idx, 'missed', cellBtn);
+        });
+
+        cellBtn.addEventListener('mouseenter', () => highlightDayRow(d));
+        cellBtn.addEventListener('mouseleave', () => highlightDayRow(null));
+
+        container.appendChild(cellBtn);
+      }
+    });
+
+    // Graph Header + Axis + Interactive SVG Plot Layer
+    renderGraphSection(container, layout, monthData, daysInMonth, graphConfig);
+
+    // Right Margin Overall Goal (vertical text on right edge)
+    const goalWrap = document.createElement('div');
+    goalWrap.className = 'margin-goal-wrap';
+    goalWrap.style.left = `calc(${layout.goalCol} * var(--cell))`;
+
+    const goalInput = document.createElement('textarea');
+    goalInput.className = 'margin-goal-input';
+    goalInput.value = monthData.goal || '';
+    goalInput.placeholder = `${formatMonthTitle(key).split(' ')[0]} Overall Goal: write your monthly focus here...`;
+    goalInput.setAttribute('aria-label', 'Monthly overall goal');
+    goalInput.addEventListener('input', (e) => {
+      monthData.goal = e.target.value;
+      scheduleSave();
+    });
+
+    goalWrap.appendChild(goalInput);
+    container.appendChild(goalWrap);
+    applyResponsiveBookLayout();
+  }
+
+  function applyCellState(btn, status, day, habitIdx) {
+    btn.classList.remove('is-done', 'is-missed');
+    if (status === 'done') btn.classList.add('is-done');
+    if (status === 'missed') btn.classList.add('is-missed');
+    btn.setAttribute('aria-pressed', status === 'done' ? 'true' : 'false');
+    btn.innerHTML = createTickSvg(status, day, habitIdx);
+  }
+
+  function toggleHabitCell(day, habitId, habitIdx, targetMode, btn) {
+    const monthData = ensureMonthData(state.currentMonth);
+    if (!monthData.checks[day]) monthData.checks[day] = {};
+    const current = monthData.checks[day][habitId] || '';
+    const next = current === targetMode ? '' : targetMode;
+
+    if (next) {
+      monthData.checks[day][habitId] = next;
+    } else {
+      delete monthData.checks[day][habitId];
+    }
+
+    applyCellState(btn, next, day, habitIdx);
+    updateStatsBlock();
+    scheduleSave();
+  }
+
+  /* =========================================================
+     VERTICAL LINE GRAPH RENDERING & INTERACTION
+     ========================================================= */
+  function renderGraphSection(container, layout, monthData, daysInMonth, graphConfig) {
+    const { graphStartCol, graphCols, ticks } = layout;
+
+    // Graph Title (inline editable) + Settings Cog Button
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'graph-header-wrap';
+    titleWrap.style.left = `calc(${graphStartCol} * var(--cell))`;
+    titleWrap.style.width = `calc(${graphCols} * var(--cell))`;
+
+    const graphTitleEl = createEditableHeading({
+      text: graphConfig.title,
+      defaultText: 'Sleep (hrs)',
+      maxLength: 24,
+      onCommit: (val) => {
+        graphConfig.title = val || 'Sleep (hrs)';
+        updateStatsBlock();
+        scheduleSave();
+      }
+    });
+
+    const cogBtn = document.createElement('button');
+    cogBtn.type = 'button';
+    cogBtn.className = 'graph-settings-cog';
+    cogBtn.innerHTML =
+      '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="2" y1="4" x2="14" y2="4"/><circle cx="6" cy="4" r="1.5" fill="currentColor"/><line x1="2" y1="8" x2="14" y2="8"/><circle cx="11" cy="8" r="1.5" fill="currentColor"/><line x1="2" y1="12" x2="14" y2="12"/><circle cx="5" cy="12" r="1.5" fill="currentColor"/></svg>';
+    cogBtn.title = 'Configure graph range & snap step';
+    cogBtn.setAttribute('aria-label', 'Configure graph range and step');
+    cogBtn.addEventListener('click', openGraphModal);
+
+    titleWrap.appendChild(graphTitleEl);
+    titleWrap.appendChild(cogBtn);
+    container.appendChild(titleWrap);
+
+    // Axis Ticks Row
+    const axisRow = document.createElement('div');
+    axisRow.className = 'graph-axis-row';
+    axisRow.style.left = `calc(${graphStartCol} * var(--cell))`;
+    axisRow.style.width = `calc(${graphCols} * var(--cell))`;
+
+    ticks.forEach((val) => {
+      const tick = document.createElement('span');
+      tick.className = 'graph-axis-tick';
+      const frac = (val - graphConfig.min) / (graphConfig.max - graphConfig.min);
+      const pct = ((0.5 + frac * (graphCols - 1)) / graphCols) * 100;
+      tick.style.left = `${pct}%`;
+      tick.textContent = String(val);
+      axisRow.appendChild(tick);
+    });
+    container.appendChild(axisRow);
+
+    // Interactive SVG Plot Layer
+    const plotLayer = document.createElement('div');
+    plotLayer.className = 'graph-plot-layer';
+    plotLayer.id = 'graph-plot-layer';
+    plotLayer.style.left = `calc(${graphStartCol} * var(--cell))`;
+    plotLayer.style.width = `calc(${graphCols} * var(--cell))`;
+    plotLayer.style.height = `calc(${daysInMonth} * var(--cell))`;
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'graph-svg');
+    svg.setAttribute('viewBox', `0 0 ${graphCols * SVG_UNIT} ${daysInMonth * SVG_UNIT}`);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    plotLayer.appendChild(svg);
+
+    let hoverState = null;
+
+    function valueToX(val) {
+      const frac = (val - graphConfig.min) / (graphConfig.max - graphConfig.min);
+      return (0.5 + frac * (graphCols - 1)) * SVG_UNIT;
+    }
+
+    function dayToY(day) {
+      return (day - 0.5) * SVG_UNIT;
+    }
+
+    function pointerToDayValue(clientX, clientY) {
+      const rect = plotLayer.getBoundingClientRect();
+
+      let day;
+      let norm;
+
+      if (state.isRotated90) {
+        // When the book is rotated 90deg clockwise, Day 1 sits at rect.right and Day N at rect.left;
+        // graph min..max runs top-to-bottom along rect.top..rect.bottom.
+        const relDay = Math.max(0, Math.min(rect.width - 1, rect.right - clientX));
+        day = Math.max(1, Math.min(daysInMonth, Math.floor((relDay / rect.width) * daysInMonth) + 1));
+
+        const relVal = Math.max(0, Math.min(rect.height, clientY - rect.top));
+        const pad = rect.height / (graphCols * 2);
+        const usableH = Math.max(1, rect.height - pad * 2);
+        norm = Math.max(0, Math.min(1, (relVal - pad) / usableH));
+      } else {
+        const relX = Math.max(0, Math.min(rect.width, clientX - rect.left));
+        const relY = Math.max(0, Math.min(rect.height - 1, clientY - rect.top));
+        day = Math.max(1, Math.min(daysInMonth, Math.floor((relY / rect.height) * daysInMonth) + 1));
+
+        const pad = rect.width / (graphCols * 2);
+        const usableW = Math.max(1, rect.width - pad * 2);
+        norm = Math.max(0, Math.min(1, (relX - pad) / usableW));
+      }
+
+      const rawVal = graphConfig.min + norm * (graphConfig.max - graphConfig.min);
+      const step = graphConfig.step || 0.5;
+      const snapped = Math.round((rawVal - graphConfig.min) / step) * step + graphConfig.min;
+      const clamped = Math.max(graphConfig.min, Math.min(graphConfig.max, Math.round(snapped * 100) / 100));
+
+      return { day, value: clamped };
+    }
+
+    function redrawGraphSvg() {
+      svg.innerHTML = '';
+
+      // Collect recorded points in chronological order
+      const points = [];
+      for (let d = 1; d <= daysInMonth; d += 1) {
+        const val = monthData.graph[d];
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          points.push({ day: d, val, x: valueToX(val), y: dayToY(d) });
+        }
+      }
+
+      // Draw connecting segments (solid for consecutive days, subtle dashed across gaps)
+      for (let i = 1; i < points.length; i += 1) {
+        const prev = points[i - 1];
+        const curr = points[i];
+        const line = document.createElementNS(svgNS, 'line');
+        line.setAttribute('x1', prev.x.toFixed(2));
+        line.setAttribute('y1', prev.y.toFixed(2));
+        line.setAttribute('x2', curr.x.toFixed(2));
+        line.setAttribute('y2', curr.y.toFixed(2));
+        line.setAttribute(
+          'class',
+          curr.day - prev.day === 1 ? 'graph-line-solid' : 'graph-line-dashed'
+        );
+        svg.appendChild(line);
+      }
+
+      // Hover preview crosshair & ghost dot
+      if (hoverState) {
+        const py = dayToY(hoverState.day);
+        const px = valueToX(hoverState.value);
+
+        const guide = document.createElementNS(svgNS, 'line');
+        guide.setAttribute('x1', '0');
+        guide.setAttribute('y1', py.toFixed(2));
+        guide.setAttribute('x2', String(graphCols * SVG_UNIT));
+        guide.setAttribute('y2', py.toFixed(2));
+        guide.setAttribute('class', 'graph-preview-line');
+        svg.appendChild(guide);
+
+        const ghost = document.createElementNS(svgNS, 'circle');
+        ghost.setAttribute('cx', px.toFixed(2));
+        ghost.setAttribute('cy', py.toFixed(2));
+        ghost.setAttribute('r', '3.6');
+        ghost.setAttribute('class', 'graph-preview-dot');
+        svg.appendChild(ghost);
+      }
+
+      // Draw plotted ink dots
+      points.forEach((pt) => {
+        const dot = document.createElementNS(svgNS, 'circle');
+        dot.setAttribute('cx', pt.x.toFixed(2));
+        dot.setAttribute('cy', pt.y.toFixed(2));
+        dot.setAttribute('r', '3.4');
+        dot.setAttribute('class', 'graph-dot');
+        svg.appendChild(dot);
+      });
+    }
+
+    plotLayer.addEventListener('mousemove', (e) => {
+      if (window.matchMedia('(pointer: coarse)').matches) return;
+      hoverState = pointerToDayValue(e.clientX, e.clientY);
+      highlightDayRow(hoverState.day);
+      redrawGraphSvg();
+
+      els.graphTooltip.textContent = `Day ${hoverState.day} • ${graphConfig.title}: ${hoverState.value}`;
+      els.graphTooltip.classList.remove('hidden');
+      const tipWidth = els.graphTooltip.offsetWidth || 160;
+      const tipX = Math.max(8, Math.min(window.innerWidth - tipWidth - 12, e.clientX + 14));
+      const tipY = Math.max(8, e.clientY - 12);
+      els.graphTooltip.style.left = `${tipX}px`;
+      els.graphTooltip.style.top = `${tipY}px`;
+    });
+
+    plotLayer.addEventListener('mouseleave', () => {
+      hoverState = null;
+      highlightDayRow(null);
+      redrawGraphSvg();
+      els.graphTooltip.classList.add('hidden');
+    });
+
+    plotLayer.addEventListener('click', (e) => {
+      const { day, value } = pointerToDayValue(e.clientX, e.clientY);
+      if (monthData.graph[day] === value) {
+        delete monthData.graph[day];
+      } else {
+        monthData.graph[day] = value;
+      }
+      if (window.matchMedia('(pointer: coarse)').matches) {
+        hoverState = null;
+        els.graphTooltip.classList.add('hidden');
+      }
+      redrawGraphSvg();
+      updateStatsBlock();
+      scheduleSave();
+    });
+
+    plotLayer.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const { day } = pointerToDayValue(e.clientX, e.clientY);
+      if (day in monthData.graph) {
+        delete monthData.graph[day];
+        redrawGraphSvg();
+        updateStatsBlock();
+        scheduleSave();
+      }
+    });
+
+    redrawGraphSvg();
+    container.appendChild(plotLayer);
+  }
+
+  /* =========================================================
+     CROSS-SPINE ROW HIGHLIGHTING & FULL BOOK RENDER
+     ========================================================= */
+  function highlightDayRow(day) {
+    if (state.hoveredDay === day) return;
+    if (state.hoveredDay !== null) {
+      document
+        .querySelectorAll(`.day-row[data-day-row="${state.hoveredDay}"]`)
+        .forEach((el) => el.classList.remove('is-hovered'));
+    }
+    state.hoveredDay = day;
+    if (day !== null) {
+      document
+        .querySelectorAll(`.day-row[data-day-row="${day}"]`)
+        .forEach((el) => el.classList.add('is-hovered'));
+    }
+  }
+
+  function applyPreferencesToBody() {
+    const prefs = state.journal.preferences;
+    const classesToStrip = [
+      ...FONT_OPTIONS.map((f) => `font-${f.id}`),
+      ...INK_OPTIONS.map((i) => `ink-${i.id}`),
+      ...BOOK_THEMES.map((t) => `theme-${t.id}`),
+      ...GRID_STYLES.map((g) => `grid-${g.id}`),
+      'weight-fine',
+      'weight-medium',
+      'weight-bold'
+    ];
+    document.body.classList.remove(...classesToStrip);
+    document.body.classList.add(
+      `font-${prefs.fontStyle}`,
+      `ink-${prefs.inkColor}`,
+      `theme-${prefs.bookTheme}`,
+      `grid-${prefs.gridStyle}`,
+      `weight-${prefs.penWeight}`
+    );
+
+    if (els.deskPen) {
+      els.deskPen.className = `desk-pen pen-${prefs.penModel}`;
+    }
+
+    const inkObj = INK_OPTIONS.find((i) => i.id === prefs.inkColor) || INK_OPTIONS[0];
+    if (els.toolbarInkDot) {
+      els.toolbarInkDot.style.background = inkObj.swatch;
+    }
+  }
+
+  function applyResponsiveBookLayout() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isCompact = vw <= 900 || vh <= 560;
+    const isLandscape = vw > vh;
+
+    document.body.classList.remove(
+      'mobile-page-left',
+      'mobile-page-right',
+      'is-rotated-90',
+      'is-zoomed-pan'
+    );
+
+    const barHeight = els.deskBar ? els.deskBar.offsetHeight : 60;
+    const penExtra = !isCompact && vw > 1180 ? 52 : 0;
+    const availW = Math.max(260, vw - (isCompact ? 22 : 36 + penExtra));
+    const availH = Math.max(260, vh - barHeight - (isCompact ? 76 : 98));
+
+    els.bookScrollWrap.style.maxHeight = '';
+
+    if (!isCompact) {
+      state.isRotated90 = false;
+      const natW = els.bookCover.offsetWidth || 980;
+      const natH = els.bookCover.offsetHeight || 780;
+      const fitScale = Math.min(availW / natW, availH / natH, 1);
+
+      if (fitScale < 0.995) {
+        els.bookStageBox.style.width = `${Math.ceil(natW * fitScale)}px`;
+        els.bookStageBox.style.height = `${Math.ceil(natH * fitScale)}px`;
+        els.bookCover.style.position = 'absolute';
+        els.bookCover.style.left = '50%';
+        els.bookCover.style.top = '50%';
+        els.bookCover.style.transform = `translate(-50%, -50%) scale(${fitScale.toFixed(4)})`;
+      } else {
+        els.bookStageBox.style.width = '';
+        els.bookStageBox.style.height = '';
+        els.bookCover.style.position = '';
+        els.bookCover.style.left = '';
+        els.bookCover.style.top = '';
+        els.bookCover.style.transform = '';
+      }
+      return;
+    }
+
+    if (state.mobileViewMode === 'left') {
+      document.body.classList.add('mobile-page-left');
+    } else if (state.mobileViewMode === 'right') {
+      document.body.classList.add('mobile-page-right');
+    }
+
+    // Update mobile view switcher buttons (plain text, no emojis)
+    els.btnViewRotated.textContent = isLandscape ? 'Spread' : 'Rotate';
+    els.btnViewRotated.classList.toggle('active', state.mobileViewMode === 'rotated');
+    els.btnViewLeft.classList.toggle('active', state.mobileViewMode === 'left');
+    els.btnViewRight.classList.toggle('active', state.mobileViewMode === 'right');
+    els.btnViewZoom.classList.toggle('active', state.mobileZoomed);
+    els.btnViewZoom.textContent = state.mobileZoomed ? 'Fit' : 'Zoom';
+
+    if (state.mobileZoomed) {
+      document.body.classList.add('is-zoomed-pan');
+      els.bookScrollWrap.style.maxHeight = `${Math.floor(availH - 10)}px`;
+    }
+
+    const natW = els.bookCover.offsetWidth || 880;
+    const natH = els.bookCover.offsetHeight || 700;
+
+    let scale = 1;
+    let rotateDeg = 0;
+
+    if (state.mobileViewMode === 'rotated' && !isLandscape) {
+      rotateDeg = 90;
+      state.isRotated90 = true;
+      document.body.classList.add('is-rotated-90');
+      const fitScale = Math.min(availW / natH, availH / natW, 1);
+      const zoomScale = Math.min(0.92, Math.max(fitScale * 1.48, availH / natW));
+      scale = state.mobileZoomed ? zoomScale : fitScale;
+    } else {
+      state.isRotated90 = false;
+      const fitScale = Math.min(availW / natW, 1);
+      const zoomScale = Math.min(1.05, Math.max(fitScale * 1.32, 0.95));
+      scale = state.mobileZoomed ? zoomScale : fitScale;
+    }
+
+    const visualW = rotateDeg ? natH * scale : natW * scale;
+    const visualH = rotateDeg ? natW * scale : natH * scale;
+
+    els.bookStageBox.style.width = `${Math.ceil(visualW)}px`;
+    els.bookStageBox.style.height = `${Math.ceil(visualH)}px`;
+    els.bookCover.style.position = 'absolute';
+    els.bookCover.style.left = '50%';
+    els.bookCover.style.top = '50%';
+    els.bookCover.style.transform = rotateDeg
+      ? `translate(-50%, -50%) rotate(${rotateDeg}deg) scale(${scale.toFixed(4)})`
+      : `translate(-50%, -50%) scale(${scale.toFixed(4)})`;
+  }
+
+  function renderBook(animateFlip = false) {
+    applyPreferencesToBody();
+    els.monthPicker.value = state.currentMonth;
+    renderLeftPage();
+    renderRightPage();
+    applyResponsiveBookLayout();
+
+    if (animateFlip) {
+      els.bookCover.classList.remove('page-flip');
+      void els.bookCover.offsetWidth;
+      els.bookCover.classList.add('page-flip');
+    }
+
+    if (isJournalEmpty() && !sessionStorage.getItem('habitBookTipDismissed')) {
+      els.welcomeTip.classList.remove('hidden');
+    } else {
+      els.welcomeTip.classList.add('hidden');
+    }
+  }
+
+  function navigateToMonth(nextKey) {
+    if (!/^\d{4}-\d{2}$/.test(nextKey) || nextKey === state.currentMonth) return;
+    state.currentMonth = nextKey;
+    renderBook(true);
+  }
+
+  /* =========================================================
+     MODALS: HABITS, GRAPH, STYLE, BACKUP
+     ========================================================= */
+  function openModal(modalEl) {
+    modalEl.classList.remove('hidden');
+  }
+
+  function closeModal(modalEl) {
+    modalEl.classList.add('hidden');
+  }
+
+  function openHabitsModal(focusAddInput = false) {
+    renderHabitManagerList();
+    openModal(els.modalHabits);
+    if (focusAddInput) {
+      setTimeout(() => els.newHabitName.focus(), 40);
+    }
+  }
+
+  function renderHabitManagerList() {
+    const list = els.habitManagerList;
+    list.innerHTML = '';
+
+    state.journal.habits.forEach((habit, index) => {
+      const li = document.createElement('li');
+      li.className = 'habit-manager-item';
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.maxLength = 24;
+      nameInput.value = habit.name;
+      nameInput.setAttribute('aria-label', `Rename habit ${habit.name}`);
+      nameInput.addEventListener('input', (e) => {
+        habit.name = e.target.value.trim() || 'Habit';
+        renderRightPage();
+        updateStatsBlock();
+        scheduleSave();
+      });
+
+      const gapBtn = document.createElement('button');
+      gapBtn.type = 'button';
+      gapBtn.className = `icon-btn ${habit.gapAfter ? 'is-active' : ''}`;
+      gapBtn.textContent = 'Gap';
+      gapBtn.title = 'Add a 1-square spacer gap after this column';
+      gapBtn.addEventListener('click', () => {
+        habit.gapAfter = !habit.gapAfter;
+        renderHabitManagerList();
+        renderRightPage();
+        scheduleSave();
+      });
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'icon-btn';
+      upBtn.textContent = '↑';
+      upBtn.disabled = index === 0;
+      upBtn.title = 'Move left';
+      upBtn.addEventListener('click', () => {
+        if (index === 0) return;
+        const arr = state.journal.habits;
+        [arr[index - 1], arr[index]] = [arr[index], arr[index - 1]];
+        renderHabitManagerList();
+        renderRightPage();
+        scheduleSave();
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'icon-btn';
+      downBtn.textContent = '↓';
+      downBtn.disabled = index === state.journal.habits.length - 1;
+      downBtn.title = 'Move right';
+      downBtn.addEventListener('click', () => {
+        const arr = state.journal.habits;
+        if (index >= arr.length - 1) return;
+        [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
+        renderHabitManagerList();
+        renderRightPage();
+        scheduleSave();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'icon-btn danger';
+      delBtn.textContent = '✕';
+      delBtn.title = 'Remove habit column';
+      delBtn.addEventListener('click', () => {
+        if (state.journal.habits.length <= 1) {
+          alert('Keep at least 1 habit column in your book.');
+          return;
+        }
+        state.journal.habits.splice(index, 1);
+        renderHabitManagerList();
+        renderRightPage();
+        updateStatsBlock();
+        scheduleSave();
+      });
+
+      li.append(nameInput, gapBtn, upBtn, downBtn, delBtn);
+      list.appendChild(li);
+    });
+    applyResponsiveBookLayout();
+  }
+
+  function openGraphModal() {
+    const cfg = state.journal.graphConfig;
+    els.graphTitleInput.value = cfg.title;
+    els.graphMinInput.value = String(cfg.min);
+    els.graphMaxInput.value = String(cfg.max);
+    els.graphStepInput.value = String(cfg.step);
+    openModal(els.modalGraph);
+  }
+
+  function renderCustomizerOptions() {
+    const prefs = state.journal.preferences;
+
+    // 1. Pen Models
+    els.penModelGrid.innerHTML = '';
+    PEN_MODELS.forEach((pen) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `choice-card ${prefs.penModel === pen.id ? 'active' : ''}`;
+      btn.innerHTML = `
+        <span class="pen-preview-pill" style="background:${pen.preview}"></span>
+        <span>${escapeHtml(pen.label)}</span>
+      `;
+      btn.addEventListener('click', () => {
+        prefs.penModel = pen.id;
+        applyPreferencesToBody();
+        renderCustomizerOptions();
+        scheduleSave();
+      });
+      els.penModelGrid.appendChild(btn);
+    });
+
+    // 2. Ink Colors
+    els.inkColorGrid.innerHTML = '';
+    INK_OPTIONS.forEach((ink) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `ink-chip ${prefs.inkColor === ink.id ? 'active' : ''}`;
+      btn.innerHTML = `
+        <span class="ink-dot-sample" style="background:${ink.swatch}"></span>
+        <span>${escapeHtml(ink.label)}</span>
+      `;
+      btn.addEventListener('click', () => {
+        prefs.inkColor = ink.id;
+        applyPreferencesToBody();
+        renderCustomizerOptions();
+        scheduleSave();
+      });
+      els.inkColorGrid.appendChild(btn);
+    });
+
+    // 3. Weight & Tick selects
+    els.prefWeight.value = prefs.penWeight;
+    els.prefTick.value = prefs.tickStyle;
+
+    // 4. Font Cards
+    els.fontOptionGrid.innerHTML = '';
+    FONT_OPTIONS.forEach((font) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `font-card ${prefs.fontStyle === font.id ? 'active' : ''}`;
+      btn.innerHTML = `
+        <span class="font-card-sample" style="font-family:${font.family}">Habits &amp; Moments 123</span>
+        <span class="font-card-meta">${escapeHtml(font.label)} · ${escapeHtml(font.desc)}</span>
+      `;
+      btn.addEventListener('click', () => {
+        prefs.fontStyle = font.id;
+        applyPreferencesToBody();
+        renderCustomizerOptions();
+        scheduleSave();
+      });
+      els.fontOptionGrid.appendChild(btn);
+    });
+
+    // 5. Book & Paper Themes
+    els.bookThemeGrid.innerHTML = '';
+    BOOK_THEMES.forEach((theme) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `theme-card ${prefs.bookTheme === theme.id ? 'active' : ''}`;
+      btn.innerHTML = `
+        <span class="theme-swatch-pair">
+          <span style="background:${theme.cover}"></span>
+          <span style="background:${theme.paper}"></span>
+        </span>
+        <span>${escapeHtml(theme.label)}</span>
+      `;
+      btn.addEventListener('click', () => {
+        prefs.bookTheme = theme.id;
+        applyPreferencesToBody();
+        renderCustomizerOptions();
+        scheduleSave();
+      });
+      els.bookThemeGrid.appendChild(btn);
+    });
+
+    // 6. Grid Styles
+    els.gridStyleGrid.innerHTML = '';
+    GRID_STYLES.forEach((grid) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `choice-card ${prefs.gridStyle === grid.id ? 'active' : ''}`;
+      btn.textContent = grid.label;
+      btn.addEventListener('click', () => {
+        prefs.gridStyle = grid.id;
+        applyPreferencesToBody();
+        renderCustomizerOptions();
+        scheduleSave();
+      });
+      els.gridStyleGrid.appendChild(btn);
+    });
+
+    // 7. Headings Tab Inputs
+    const headings = state.journal.headings;
+    const monthData = ensureMonthData(state.currentMonth);
+    els.headingInputMoments.value = headings.moments;
+    els.headingInputWins.value = headings.wins;
+    els.headingInputStats.value = headings.stats;
+    els.headingInputNotes.value = headings.notes;
+    els.headingInputHabits.value = headings.habits;
+    els.headingInputGraph.value = state.journal.graphConfig.title;
+    els.headingInputMonth.value = monthData.customTitle || '';
+    els.headingInputMonth.placeholder = `Default: ${formatMonthTitle(state.currentMonth)}`;
+  }
+
+  function switchStyleTab(tabName) {
+    document.querySelectorAll('.style-tab').forEach((tab) => {
+      const isActive = tab.dataset.tab === tabName;
+      tab.classList.toggle('active', isActive);
+      tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    document.querySelectorAll('.style-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.dataset.panel === tabName);
+    });
+  }
+
+  function openStyleModal(initialTab = 'pens') {
+    switchStyleTab(initialTab);
+    renderCustomizerOptions();
+    openModal(els.modalStyle);
+  }
+
+  /* =========================================================
+     DEMO SPREAD (FAITHFUL TO REFERENCE PHOTO)
+     ========================================================= */
+  function loadDemoSpread() {
+    const demoKey = '2025-09';
+    const existing = state.journal.months[demoKey];
+    if (existing && Object.keys(existing.moments || {}).length > 0) {
+      navigateToMonth(demoKey);
+      return;
+    }
+
+    const demoMoments = {
+      1: 'Canadian playing Detch',
+      2: 'First Presentation',
+      3: 'Maxed Roth IRA',
+      4: 'Football Started',
+      5: 'Recognized on Meeting',
+      6: '6k subs on YT',
+      7: 'Football game w/ Dad',
+      8: 'Won both Fantasy Match-ups',
+      9: 'Meeting w/ Adam and James',
+      10: '6.5k Subs on YT',
+      11: 'Increased 401k to 20%',
+      12: 'Made good Chicken Alfredo',
+      13: 'Robots movie is good',
+      14: 'Filmed new tax Rat video',
+      15: "Dad's B-day",
+      16: '2-0 on fantasy',
+      17: 'Fed cut rates',
+      18: 'Olipop is good',
+      19: 'Installed new lights',
+      20: 'Severance is good',
+      21: 'Hit 7500 subs!',
+      22: 'Finished Severance',
+      23: 'Installed winch',
+      24: 'New project started',
+      25: 'Made investing video',
+      26: 'Went on fun hike',
+      27: 'Made good fried chicken',
+      28: 'Jags won vs SF',
+      29: 'Filmed Journal vid',
+      30: 'Wrapped September strong'
+    };
+
+    const demoSleep = {
+      1: 7.5, 2: 7.0, 3: 8.5, 4: 6.5, 5: 6.5, 6: 7.5, 7: 7.0, 8: 8.0, 9: 6.0, 10: 7.5,
+      11: 8.5, 12: 7.5, 13: 7.0, 14: 7.5, 15: 7.0, 16: 6.5, 17: 7.5, 18: 8.0, 19: 6.0, 20: 7.0,
+      21: 7.0, 22: 6.0, 23: 8.0, 24: 6.5, 25: 7.5, 26: 8.5, 27: 7.5, 28: 6.0, 29: 7.0, 30: 8.5
+    };
+
+    const checks = {};
+    state.journal.habits.forEach((habit, hIdx) => {
+      for (let d = 1; d <= 30; d += 1) {
+        if (!checks[d]) checks[d] = {};
+        const score = (d * 7 + hIdx * 13) % 10;
+        if (score >= 3) {
+          checks[d][habit.id] = 'done';
+        } else if (score === 1) {
+          checks[d][habit.id] = 'missed';
+        }
+      }
+    });
+
+    state.journal.months[demoKey] = {
+      moments: demoMoments,
+      wins: ['Got Promoted', 'First YT Payout', 'Side Hustle Up'],
+      checks,
+      graph: demoSleep,
+      notes: 'Steady consistency across morning habits and sleep tracking.',
+      goal: 'September Overall Goal: Train mind to be grateful for the good + bad every single day'
+    };
+
+    scheduleSave();
+    navigateToMonth(demoKey);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
+  }
+
+  /* =========================================================
+     WIRE EVENTS & BOOTSTRAP
+     ========================================================= */
+  function bindEvents() {
+    els.btnPrevMonth.addEventListener('click', () => {
+      navigateToMonth(shiftMonthKey(state.currentMonth, -1));
+    });
+
+    els.btnNextMonth.addEventListener('click', () => {
+      navigateToMonth(shiftMonthKey(state.currentMonth, 1));
+    });
+
+    els.btnToday.addEventListener('click', () => {
+      navigateToMonth(getTodayMonthKey());
+    });
+
+    els.btnViewRotated.addEventListener('click', () => {
+      state.mobileViewMode = 'rotated';
+      state.mobileZoomed = false;
+      applyResponsiveBookLayout();
+    });
+
+    els.btnViewLeft.addEventListener('click', () => {
+      state.mobileViewMode = 'left';
+      state.mobileZoomed = false;
+      applyResponsiveBookLayout();
+    });
+
+    els.btnViewRight.addEventListener('click', () => {
+      state.mobileViewMode = 'right';
+      state.mobileZoomed = false;
+      applyResponsiveBookLayout();
+    });
+
+    els.btnViewZoom.addEventListener('click', () => {
+      state.mobileZoomed = !state.mobileZoomed;
+      applyResponsiveBookLayout();
+    });
+
+    let resizeRaf = null;
+    const scheduleLayoutUpdate = () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = null;
+        applyResponsiveBookLayout();
+      });
+    };
+    window.addEventListener('resize', scheduleLayoutUpdate);
+    window.addEventListener('orientationchange', scheduleLayoutUpdate);
+
+    els.monthPicker.addEventListener('change', (e) => {
+      if (e.target.value) navigateToMonth(e.target.value);
+    });
+
+    els.btnModeDone.addEventListener('click', () => {
+      state.penMode = 'done';
+      els.btnModeDone.classList.add('active');
+      els.btnModeMissed.classList.remove('active');
+    });
+
+    els.btnModeMissed.addEventListener('click', () => {
+      state.penMode = 'missed';
+      els.btnModeMissed.classList.add('active');
+      els.btnModeDone.classList.remove('active');
+    });
+
+    els.btnHabits.addEventListener('click', () => openHabitsModal(false));
+    els.btnGraphSettings.addEventListener('click', openGraphModal);
+    els.btnStyle.addEventListener('click', () => openStyleModal('pens'));
+    els.deskPen.addEventListener('click', () => openStyleModal('pens'));
+    els.deskPen.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openStyleModal('pens');
+      }
+    });
+    els.btnDemo.addEventListener('click', loadDemoSpread);
+    els.btnBackup.addEventListener('click', () => openModal(els.modalBackup));
+
+    document.querySelectorAll('.style-tab').forEach((tab) => {
+      tab.addEventListener('click', () => switchStyleTab(tab.dataset.tab));
+    });
+
+    els.btnTipDemo.addEventListener('click', () => {
+      els.welcomeTip.classList.add('hidden');
+      loadDemoSpread();
+    });
+
+    els.btnTipDismiss.addEventListener('click', () => {
+      sessionStorage.setItem('habitBookTipDismissed', '1');
+      els.welcomeTip.classList.add('hidden');
+    });
+
+    // Modal close buttons & backdrop clicks
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.close);
+        if (target) closeModal(target);
+      });
+    });
+
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeModal(backdrop);
+      });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach(closeModal);
+      }
+    });
+
+    // Add Habit
+    els.addHabitForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = els.newHabitName.value.trim();
+      if (!name) return;
+      state.journal.habits.push({
+        id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: name.slice(0, 24),
+        gapAfter: false
+      });
+      els.newHabitName.value = '';
+      renderHabitManagerList();
+      renderRightPage();
+      updateStatsBlock();
+      scheduleSave();
+    });
+
+    // Save Graph Settings
+    els.graphSettingsForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = els.graphTitleInput.value.trim() || 'Sleep (hrs)';
+      const min = Number(els.graphMinInput.value);
+      const max = Number(els.graphMaxInput.value);
+      const step = Number(els.graphStepInput.value);
+
+      if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
+        alert('Max value must be greater than Min value.');
+        return;
+      }
+
+      state.journal.graphConfig = { title, min, max, step };
+      closeModal(els.modalGraph);
+      renderRightPage();
+      updateStatsBlock();
+      scheduleSave();
+    });
+
+    // Style Preferences (Weight, Tick, Headings Tab)
+    els.prefWeight.addEventListener('change', (e) => {
+      state.journal.preferences.penWeight = e.target.value;
+      applyPreferencesToBody();
+      scheduleSave();
+    });
+
+    els.prefTick.addEventListener('change', (e) => {
+      state.journal.preferences.tickStyle = e.target.value;
+      renderRightPage();
+      scheduleSave();
+    });
+
+    const headingBindings = [
+      { input: els.headingInputMoments, key: 'moments' },
+      { input: els.headingInputWins, key: 'wins' },
+      { input: els.headingInputStats, key: 'stats' },
+      { input: els.headingInputNotes, key: 'notes' },
+      { input: els.headingInputHabits, key: 'habits' }
+    ];
+
+    headingBindings.forEach(({ input, key }) => {
+      input.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        state.journal.headings[key] = val || DEFAULT_HEADINGS[key];
+        renderLeftPage();
+        renderRightPage();
+        scheduleSave();
+      });
+    });
+
+    els.headingInputGraph.addEventListener('input', (e) => {
+      const val = e.target.value.trim();
+      state.journal.graphConfig.title = val || 'Sleep (hrs)';
+      renderRightPage();
+      updateStatsBlock();
+      scheduleSave();
+    });
+
+    els.headingInputMonth.addEventListener('input', (e) => {
+      const val = e.target.value.trim();
+      const monthData = ensureMonthData(state.currentMonth);
+      if (val) {
+        monthData.customTitle = val;
+      } else {
+        delete monthData.customTitle;
+      }
+      renderLeftPage();
+      scheduleSave();
+    });
+
+    els.btnResetHeadings.addEventListener('click', () => {
+      state.journal.headings = { ...DEFAULT_HEADINGS };
+      state.journal.graphConfig.title = 'Sleep (hrs)';
+      const monthData = ensureMonthData(state.currentMonth);
+      delete monthData.customTitle;
+      renderCustomizerOptions();
+      renderLeftPage();
+      renderRightPage();
+      updateStatsBlock();
+      scheduleSave();
+    });
+
+    // Backup Export / Import / Print / Clear Month
+    els.btnExportJson.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state.journal, null, 2)], {
+        type: 'application/json'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `habit-tracker-backup-${getTodayMonthKey()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    els.inputImportJson.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        state.journal = normalizeJournal(parsed);
+        closeModal(els.modalBackup);
+        renderBook(true);
+        scheduleSave();
+      } catch {
+        alert('Could not import file: invalid JSON backup.');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    els.btnPrintSpread.addEventListener('click', () => {
+      closeModal(els.modalBackup);
+      setTimeout(() => window.print(), 100);
+    });
+
+    els.btnClearMonth.addEventListener('click', () => {
+      const title = formatMonthTitle(state.currentMonth);
+      if (!confirm(`Clear all moments, wins, ticks, and graph data for ${title}?`)) {
+        return;
+      }
+      delete state.journal.months[state.currentMonth];
+      closeModal(els.modalBackup);
+      renderBook(false);
+      scheduleSave();
+    });
+
+    window.addEventListener('beforeunload', () => {
+      if (state.saveTimer) {
+        clearTimeout(state.saveTimer);
+        state.saveTimer = null;
+        if (state.serverMode && navigator.sendBeacon) {
+          // Fallback: keep localStorage fresh; PUT will also attempt cleanly
+          localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(state.journal));
+        }
+      }
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    await loadJournal();
+    renderBook(false);
+  }
+
+  init();
+})();

@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habit Tracker Book — Local 2D Journal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Caveat:wght@500;600;700&family=Indie+Flower&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Kalam:wght@400;700&family=Patrick+Hand&family=Shadows+Into+Light&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="font-handwritten ink-charcoal theme-classic-walnut grid-square weight-medium">
+  <!-- Top Desk Toolbar -->
+  <header class="desk-bar" aria-label="Journal Controls">
+    <div class="desk-bar-group desk-bar-main">
+      <div class="brand-badge">
+        <span class="brand-title">Habit Book</span>
+      </div>
+
+      <div class="month-nav" role="group" aria-label="Month navigation">
+        <button id="btn-prev-month" class="nav-btn" type="button" title="Previous month">‹</button>
+        <div class="month-picker-wrap">
+          <input id="month-picker" type="month" aria-label="Select month and year" />
+        </div>
+        <button id="btn-next-month" class="nav-btn" type="button" title="Next month">›</button>
+        <button id="btn-today" class="pill-btn" type="button" title="Jump to current month">Today</button>
+      </div>
+
+      <div id="save-status-mobile" class="save-status save-status-mobile" aria-hidden="true">
+        <span class="save-dot"></span>
+      </div>
+    </div>
+
+    <div class="desk-bar-group desk-bar-mobile-views">
+      <div id="mobile-view-bar" class="mobile-view-bar" role="group" aria-label="Mobile view mode">
+        <button id="btn-view-rotated" class="mode-btn active" type="button" title="Rotate 2-page book 90 degrees for easy reading">Rotate</button>
+        <button id="btn-view-left" class="mode-btn" type="button" title="View Left Page (Moments & Wins)">Left</button>
+        <button id="btn-view-right" class="mode-btn" type="button" title="View Right Page (Habits & Graph)">Right</button>
+        <button id="btn-view-zoom" class="pill-btn mobile-zoom-btn" type="button" title="Toggle Fit vs Zoom">Zoom</button>
+      </div>
+
+      <div class="pen-mode-group mobile-pen-clone-target" role="group" aria-label="Tick pen mode">
+        <button id="btn-mode-done" class="mode-btn active" type="button" title="Left-click ticks Done">
+          <span class="mode-swatch swatch-done"></span> Done
+        </button>
+        <button id="btn-mode-missed" class="mode-btn" type="button" title="Left-click marks Missed (or right-click anytime)">
+          <span class="mode-swatch swatch-missed">×</span> Missed
+        </button>
+      </div>
+    </div>
+
+    <div class="desk-bar-group desk-bar-tools">
+      <button id="btn-habits" class="pill-btn" type="button">Habits</button>
+      <button id="btn-graph-settings" class="pill-btn" type="button">Graph</button>
+      <button id="btn-style" class="pill-btn pill-btn-pen" type="button" title="Customize pens, inks, fonts, paper style, and headings">
+        <span id="toolbar-ink-dot" class="toolbar-ink-dot" aria-hidden="true"></span>
+        Pens &amp; Style
+      </button>
+      <button id="btn-demo" class="pill-btn" type="button" title="Open a filled September 2025 example spread">Demo Spread</button>
+      <button id="btn-backup" class="pill-btn" type="button">Backup</button>
+
+      <div id="save-status" class="save-status save-status-desktop" aria-live="polite">
+        <span class="save-dot"></span>
+        <span id="save-status-text">Ready</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Desk Workspace & 2D Two-Page Open Book -->
+  <main class="desk-stage">
+    <div id="welcome-tip" class="welcome-tip hidden" role="status">
+      <span>
+        Your blank journal page is ready. Click any day to write a memorable moment, click squares to tick habits, or click the graph to plot sleep/metrics.
+      </span>
+      <div class="welcome-actions">
+        <button id="btn-tip-demo" class="tip-link" type="button">Preview Demo Spread</button>
+        <button id="btn-tip-dismiss" class="tip-close" type="button" aria-label="Dismiss tip">&times;</button>
+      </div>
+    </div>
+
+    <div id="book-scroll-wrap" class="book-scroll-wrap">
+      <div class="book-scene">
+        <div id="book-stage-box" class="book-stage-box">
+          <!-- 2D Open Hardcover Notebook -->
+          <div id="book-cover" class="book-cover" role="region" aria-label="Two-page habit tracker notebook">
+            <!-- Pen loop on right cover edge -->
+            <div class="pen-loop" aria-hidden="true"></div>
+            <!-- Ribbon bookmark hanging below center spine -->
+            <div class="ribbon-bookmark" aria-hidden="true"></div>
+
+            <!-- Stacked paper thickness edges -->
+            <div class="page-stack page-stack-left" aria-hidden="true"></div>
+            <div class="page-stack page-stack-right" aria-hidden="true"></div>
+
+            <div class="book-pages" id="book-pages">
+              <!-- LEFT PAGE: Month Title, Day Numbers, Memorable Moments, Monthly Wins, Stats -->
+              <section class="page page-left" aria-label="Left page: Days and Memorable Moments">
+                <div class="spine-shadow spine-shadow-left" aria-hidden="true"></div>
+                <div id="left-page-grid" class="page-grid left-page-grid"></div>
+              </section>
+
+              <!-- CENTER SPINE CREASE -->
+              <div class="book-spine" aria-hidden="true">
+                <div class="spine-crease"></div>
+              </div>
+
+              <!-- RIGHT PAGE: Habits Ticking Grid, Vertical Line Graph, Overall Goal Margin -->
+              <section class="page page-right" aria-label="Right page: Habits grid and vertical line graph">
+                <div class="spine-shadow spine-shadow-right" aria-hidden="true"></div>
+                <div id="right-page-grid" class="page-grid right-page-grid"></div>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Desk Pen Prop (reflects selected pen model & ink, click to customize) -->
+        <aside id="desk-pen" class="desk-pen pen-matte-black" role="button" tabindex="0" title="Click to change pen, nib & ink">
+          <div class="pen-top-button"></div>
+          <div class="pen-clip"></div>
+          <div class="pen-body"></div>
+          <div class="pen-ring"></div>
+          <div class="pen-cone"></div>
+          <div class="pen-tip"></div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Subtle footer hint -->
+    <p class="desk-hint">
+      Click any heading to rename • Click square to tick Done • Right-click to mark × Missed • Click graph row to plot • Saved in <code>data/journal.json</code>
+    </p>
+  </main>
+
+  <!-- Graph Hover Tooltip -->
+  <div id="graph-tooltip" class="graph-tooltip hidden" role="tooltip"></div>
+
+  <!-- MODAL: Manage Habits -->
+  <div id="modal-habits" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-habits-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-habits-title">Manage Habits</h2>
+        <button class="modal-close" data-close="modal-habits" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">Add, rename, reorder, or group your habit columns. Existing checkmarks stay linked to each habit.</p>
+
+        <form id="add-habit-form" class="inline-form">
+          <input id="new-habit-name" type="text" maxlength="24" placeholder="New habit name (e.g., Stretch, 10k Steps)" required />
+          <button class="primary-btn" type="submit">+ Add Habit</button>
+        </form>
+
+        <ul id="habit-manager-list" class="habit-manager-list"></ul>
+      </div>
+      <div class="modal-footer">
+        <button class="primary-btn" data-close="modal-habits" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Graph Settings -->
+  <div id="modal-graph" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-graph-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="modal-graph-title">Graph Settings</h2>
+        <button class="modal-close" data-close="modal-graph" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="graph-settings-form" class="modal-body stack-form">
+        <label class="field">
+          <span>Graph Title</span>
+          <input id="graph-title-input" type="text" maxlength="24" required />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>Min Value</span>
+            <input id="graph-min-input" type="number" step="0.5" required />
+          </label>
+          <label class="field">
+            <span>Max Value</span>
+            <input id="graph-max-input" type="number" step="0.5" required />
+          </label>
+          <label class="field">
+            <span>Snap Step</span>
+            <select id="graph-step-input">
+              <option value="0.25">0.25</option>
+              <option value="0.5">0.5</option>
+              <option value="1">1</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button class="secondary-btn" data-close="modal-graph" type="button">Cancel</button>
+          <button class="primary-btn" type="submit">Save Graph</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Pens, Fonts, Book Styles & Headings -->
+  <div id="modal-style" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-style-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="modal-style-title">Pens, Fonts, Style &amp; Headings</h2>
+        <button class="modal-close" data-close="modal-style" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="style-tabs" role="tablist" aria-label="Customization categories">
+        <button class="style-tab active" data-tab="pens" type="button" role="tab" aria-selected="true">Pens &amp; Ink</button>
+        <button class="style-tab" data-tab="fonts" type="button" role="tab" aria-selected="false">Fonts</button>
+        <button class="style-tab" data-tab="book" type="button" role="tab" aria-selected="false">Book &amp; Grid</button>
+        <button class="style-tab" data-tab="headings" type="button" role="tab" aria-selected="false">Headings</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- TAB 1: PENS & INK -->
+        <div class="style-panel active" data-panel="pens">
+          <div class="customizer-section">
+            <div class="customizer-label">Desk Pen Style</div>
+            <div id="pen-model-grid" class="option-grid option-grid-3"></div>
+          </div>
+
+          <div class="customizer-section">
+            <div class="customizer-label">Ink Color</div>
+            <div id="ink-color-grid" class="swatch-grid"></div>
+          </div>
+
+          <div class="customizer-section field-row-2">
+            <label class="field">
+              <span>Nib / Stroke Weight</span>
+              <select id="pref-weight">
+                <option value="fine">0.38mm Fine Nib</option>
+                <option value="medium">0.7mm Smooth Gel</option>
+                <option value="bold">1.2mm Bold Marker</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Completed Tick Mark</span>
+              <select id="pref-tick">
+                <option value="hatch">Journal Scribble Hatch</option>
+                <option value="check">Crisp Checkmark</option>
+                <option value="solid">Solid Ink Block</option>
+                <option value="cross">Classic BuJo Cross</option>
+                <option value="circle">Filled Dot</option>
+                <option value="star">Hand-Drawn Star</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB 2: FONTS -->
+        <div class="style-panel" data-panel="fonts">
+          <div class="customizer-section">
+            <div class="customizer-label">Choose Handwriting or Print Font</div>
+            <div id="font-option-grid" class="font-grid"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: BOOK & GRID -->
+        <div class="style-panel" data-panel="book">
+          <div class="customizer-section">
+            <div class="customizer-label">Book Cover &amp; Paper Theme</div>
+            <div id="book-theme-grid" class="theme-grid"></div>
+          </div>
+
+          <div class="customizer-section">
+            <div class="customizer-label">Page Grid Ruling</div>
+            <div id="grid-style-grid" class="option-grid option-grid-2"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: HEADINGS -->
+        <div class="style-panel" data-panel="headings">
+          <p class="modal-desc">
+            Customize any heading in your book below, or click any heading directly on the page to edit it inline.
+          </p>
+          <div class="stack-form">
+            <label class="field">
+              <span>Left Page — Daily Log Heading</span>
+              <input id="heading-input-moments" type="text" maxlength="28" placeholder="Memorable Moments" />
+            </label>
+            <label class="field">
+              <span>Left Page — Wins Heading</span>
+              <input id="heading-input-wins" type="text" maxlength="24" placeholder="Monthly Wins" />
+            </label>
+            <label class="field">
+              <span>Left Page — Stats Heading</span>
+              <input id="heading-input-stats" type="text" maxlength="24" placeholder="Month Snapshot" />
+            </label>
+            <label class="field">
+              <span>Left Page — Notes Heading</span>
+              <input id="heading-input-notes" type="text" maxlength="24" placeholder="Notes & Reflection" />
+            </label>
+            <label class="field">
+              <span>Right Page — Habits Matrix Heading</span>
+              <input id="heading-input-habits" type="text" maxlength="24" placeholder="Habits" />
+            </label>
+            <label class="field">
+              <span>Right Page — Graph Heading</span>
+              <input id="heading-input-graph" type="text" maxlength="24" placeholder="Sleep (hrs)" />
+            </label>
+            <label class="field">
+              <span>Current Month Title Override (optional)</span>
+              <input id="heading-input-month" type="text" maxlength="28" placeholder="Leave blank for default month & year" />
+            </label>
+          </div>
+          <div class="headings-reset-row">
+            <button id="btn-reset-headings" class="secondary-btn" type="button">Reset Default Headings</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="primary-btn" data-close="modal-style" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Backup / Export / Print -->
+  <div id="modal-backup" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-backup-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="modal-backup-title">Local Backup &amp; Print</h2>
+        <button class="modal-close" data-close="modal-backup" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body stack-form">
+        <p class="modal-desc">
+          Your data is automatically saved locally in <code>data/journal.json</code>. You can also export a JSON backup, restore one, or print this month's two-page spread.
+        </p>
+        <div class="backup-actions">
+          <button id="btn-export-json" class="primary-btn" type="button">Export JSON Backup</button>
+          <label class="secondary-btn file-btn">
+            Import JSON Backup
+            <input id="input-import-json" type="file" accept="application/json,.json" hidden />
+          </label>
+          <button id="btn-print-spread" class="secondary-btn" type="button">Print / Save PDF Spread</button>
+          <button id="btn-clear-month" class="danger-btn" type="button">Clear Current Month</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="secondary-btn" data-close="modal-backup" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
