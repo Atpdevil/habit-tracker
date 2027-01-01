@@ -106,6 +106,7 @@
   const state = {
     journal: structuredClone(DEFAULT_JOURNAL),
     currentMonth: getTodayMonthKey(),
+    pickerYear: Number(getTodayMonthKey().slice(0, 4)),
     penMode: 'done', // 'done' | 'missed'
     userZoom: 1,
     zoomTimer: null,
@@ -139,7 +140,15 @@
     leftGrid: document.getElementById('left-page-grid'),
     rightGrid: document.getElementById('right-page-grid'),
     bookCover: document.getElementById('book-cover'),
-    monthPicker: document.getElementById('month-picker'),
+    monthPickerBtn: document.getElementById('month-picker-btn'),
+    monthPickerLabel: document.getElementById('month-picker-label'),
+    monthPopover: document.getElementById('month-popover'),
+    btnMpPrevYear: document.getElementById('btn-mp-prev-year'),
+    mpYearLabel: document.getElementById('mp-year-label'),
+    btnMpNextYear: document.getElementById('btn-mp-next-year'),
+    mpMonthGrid: document.getElementById('mp-month-grid'),
+    btnMpThisMonth: document.getElementById('btn-mp-this-month'),
+    btnMpClose: document.getElementById('btn-mp-close'),
     btnPrevMonth: document.getElementById('btn-prev-month'),
     btnNextMonth: document.getElementById('btn-next-month'),
     btnToday: document.getElementById('btn-today'),
@@ -2128,9 +2137,92 @@
     window.addEventListener('pointercancel', stopPan);
   }
 
+  function formatMonthNavLabel(monthKey) {
+    const [yStr, mStr] = monthKey.split('-');
+    const dt = new Date(Number(yStr), Number(mStr) - 1, 1);
+    return dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }
+
+  function monthHasEntries(monthKey) {
+    const m = state.journal.months?.[monthKey];
+    if (!m || typeof m !== 'object') return false;
+    return Boolean(
+      (m.moments && Object.keys(m.moments).length > 0) ||
+        (m.checks &&
+          Object.values(m.checks).some(
+            (dayMap) => dayMap && Object.keys(dayMap).length > 0
+          )) ||
+        (m.graph && Object.keys(m.graph).length > 0) ||
+        (Array.isArray(m.wins) && m.wins.some((w) => w && w.trim())) ||
+        (m.notes && m.notes.trim()) ||
+        (m.goal && m.goal.trim())
+    );
+  }
+
+  function renderMonthPopover() {
+    if (!els.mpYearLabel || !els.mpMonthGrid) return;
+    const SHORT_MONTHS = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ];
+    const todayKey = getTodayMonthKey();
+    els.mpYearLabel.textContent = String(state.pickerYear);
+    els.mpMonthGrid.innerHTML = '';
+
+    SHORT_MONTHS.forEach((name, idx) => {
+      const mKey = `${state.pickerYear}-${String(idx + 1).padStart(2, '0')}`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mp-month-btn';
+      btn.textContent = name;
+      btn.dataset.monthKey = mKey;
+      if (mKey === state.currentMonth) btn.classList.add('is-selected');
+      if (mKey === todayKey) btn.classList.add('is-current');
+      if (monthHasEntries(mKey)) btn.classList.add('has-data');
+      btn.addEventListener('click', () => {
+        closeMonthPopover();
+        navigateToMonth(mKey);
+      });
+      els.mpMonthGrid.appendChild(btn);
+    });
+  }
+
+  function openMonthPopover() {
+    if (!els.monthPopover || !els.monthPickerBtn) return;
+    state.pickerYear = Number(state.currentMonth.slice(0, 4)) || new Date().getFullYear();
+    renderMonthPopover();
+    els.monthPopover.classList.remove('hidden');
+    els.monthPickerBtn.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeMonthPopover() {
+    if (!els.monthPopover || !els.monthPickerBtn) return;
+    els.monthPopover.classList.add('hidden');
+    els.monthPickerBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function isMonthPopoverOpen() {
+    return Boolean(els.monthPopover && !els.monthPopover.classList.contains('hidden'));
+  }
+
   function renderBook(animateFlip = false) {
     applyPreferencesToBody();
-    els.monthPicker.value = state.currentMonth;
+    if (els.monthPickerLabel) {
+      els.monthPickerLabel.textContent = formatMonthNavLabel(state.currentMonth);
+    }
+    if (isMonthPopoverOpen()) {
+      renderMonthPopover();
+    }
     renderLeftPage();
     renderRightPage();
     if (isJournalEmpty() && !sessionStorage.getItem('habitBookTipDismissed')) {
@@ -2516,8 +2608,36 @@
     window.addEventListener('resize', scheduleLayoutUpdate);
     window.addEventListener('orientationchange', scheduleLayoutUpdate);
 
-    els.monthPicker.addEventListener('change', (e) => {
-      if (e.target.value) navigateToMonth(e.target.value);
+    els.monthPickerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isMonthPopoverOpen()) {
+        closeMonthPopover();
+      } else {
+        openMonthPopover();
+      }
+    });
+
+    els.btnMpPrevYear.addEventListener('click', () => {
+      state.pickerYear -= 1;
+      renderMonthPopover();
+    });
+
+    els.btnMpNextYear.addEventListener('click', () => {
+      state.pickerYear += 1;
+      renderMonthPopover();
+    });
+
+    els.btnMpThisMonth.addEventListener('click', () => {
+      closeMonthPopover();
+      navigateToMonth(getTodayMonthKey());
+    });
+
+    els.btnMpClose.addEventListener('click', closeMonthPopover);
+
+    document.addEventListener('pointerdown', (e) => {
+      if (isMonthPopoverOpen() && !e.target.closest('.month-picker-wrap')) {
+        closeMonthPopover();
+      }
     });
 
     els.btnModeDone.addEventListener('click', () => {
@@ -2713,7 +2833,10 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (hasOpenModal()) {
+        if (isMonthPopoverOpen()) {
+          closeMonthPopover();
+          els.monthPickerBtn?.focus();
+        } else if (hasOpenModal()) {
           document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach(closeModal);
         } else if (
           state.userZoom !== 1 &&

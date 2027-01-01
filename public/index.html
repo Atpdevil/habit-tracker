@@ -23,7 +23,31 @@
       <div class="month-nav" role="group" aria-label="Month navigation">
         <button id="btn-prev-month" class="nav-btn" type="button" title="Previous month">‹</button>
         <div class="month-picker-wrap">
-          <input id="month-picker" type="month" aria-label="Select month and year" />
+          <button
+            id="month-picker-btn"
+            class="month-picker-btn"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-label="Select month and year"
+          >
+            <span id="month-picker-label">January, 2027</span>
+            <svg class="month-picker-caret" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
+              <path d="M2.5 4.5 L6 8 L9.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div id="month-popover" class="month-popover hidden" role="dialog" aria-label="Choose month and year">
+            <div class="month-popover-header">
+              <button id="btn-mp-prev-year" class="mp-year-btn" type="button" title="Previous year" aria-label="Previous year">‹</button>
+              <span id="mp-year-label" class="mp-year-label">2027</span>
+              <button id="btn-mp-next-year" class="mp-year-btn" type="button" title="Next year" aria-label="Next year">›</button>
+            </div>
+            <div id="mp-month-grid" class="mp-month-grid"></div>
+            <div class="month-popover-footer">
+              <button id="btn-mp-this-month" class="mp-footer-link" type="button">This month</button>
+              <button id="btn-mp-close" class="mp-footer-link mp-footer-muted" type="button">Close</button>
+            </div>
+          </div>
         </div>
         <button id="btn-next-month" class="nav-btn" type="button" title="Next month">›</button>
         <button id="btn-today" class="pill-btn" type="button" title="Jump to current month">Today</button>
