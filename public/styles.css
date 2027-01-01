@@ -2246,16 +2246,119 @@ body.is-rotated-90 .desk-pen:hover {
   font-size: 13px;
   font-weight: 500;
   color: #423c34;
+  min-width: 0;
 }
 
 .field input,
 .field select {
+  width: 100%;
+  min-width: 0;
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid #cbc1ac;
   background: #fff;
   font-size: 13.5px;
   color: #25221e;
+}
+
+.field select.themed-select-native {
+  display: none;
+}
+
+.themed-select-btn {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1.5px solid #d5ccb8;
+  background: #fff;
+  color: #2b2620;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.themed-select-btn:hover {
+  border-color: #9e917b;
+  background: #fdfaf2;
+}
+
+.themed-select-btn[aria-expanded='true'] {
+  border-color: #25221e;
+  background: #efe7d4;
+  font-weight: 600;
+}
+
+.themed-select-caret {
+  flex-shrink: 0;
+  color: #5b5246;
+  transition: transform 0.16s ease;
+}
+
+.themed-select-btn[aria-expanded='true'] .themed-select-caret {
+  transform: rotate(180deg);
+}
+
+.themed-select-menu {
+  position: fixed;
+  z-index: 260;
+  padding: 5px;
+  border-radius: 10px;
+  background: #f9f5eb;
+  border: 1.5px solid #cbbda4;
+  box-shadow:
+    0 16px 36px rgba(28, 19, 12, 0.28),
+    0 4px 12px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.themed-select-menu::-webkit-scrollbar {
+  display: none;
+}
+
+.themed-select-option {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #3d352c;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.themed-select-option:hover {
+  background: #efe7d4;
+  color: #25221e;
+}
+
+.themed-select-option.is-selected {
+  background: #25221e;
+  color: #f9f5eb;
+  font-weight: 600;
 }
 
 .field-row {

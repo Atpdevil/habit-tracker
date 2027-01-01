@@ -2285,6 +2285,7 @@
   }
 
   function closeModal(modalEl) {
+    closeThemedSelectMenu();
     modalEl.classList.add('hidden');
   }
 
@@ -2387,6 +2388,7 @@
     els.graphMinInput.value = String(cfg.min);
     els.graphMaxInput.value = String(cfg.max);
     els.graphStepInput.value = String(cfg.step);
+    syncAllThemedSelects();
     openModal(els.modalGraph);
   }
 
@@ -2437,6 +2439,7 @@
     // 3. Weight & Tick selects
     els.prefWeight.value = prefs.penWeight;
     els.prefTick.value = prefs.tickStyle;
+    syncAllThemedSelects();
 
     // 4. Font Cards
     els.fontOptionGrid.innerHTML = '';
@@ -2509,6 +2512,7 @@
   }
 
   function switchStyleTab(tabName) {
+    closeThemedSelectMenu();
     document.querySelectorAll('.style-tab').forEach((tab) => {
       const isActive = tab.dataset.tab === tabName;
       tab.classList.toggle('active', isActive);
@@ -2663,7 +2667,169 @@
   /* =========================================================
      WIRE EVENTS & BOOTSTRAP
      ========================================================= */
+  /* =========================================================
+     THEMED SELECT DROPDOWNS (WARM PAPER & ESPRESSO)
+     ========================================================= */
+  const themedSelectPairs = [];
+  let activeThemedSelect = null;
+  let themedSelectMenuEl = null;
+
+  function ensureThemedSelectMenu() {
+    if (themedSelectMenuEl) return themedSelectMenuEl;
+    const menu = document.createElement('div');
+    menu.id = 'themed-select-menu';
+    menu.className = 'themed-select-menu hidden';
+    menu.setAttribute('role', 'listbox');
+    document.body.appendChild(menu);
+    themedSelectMenuEl = menu;
+    return menu;
+  }
+
+  function closeThemedSelectMenu(returnFocus = false) {
+    if (!activeThemedSelect) return false;
+    const prevBtn = activeThemedSelect.button;
+    prevBtn.setAttribute('aria-expanded', 'false');
+    activeThemedSelect = null;
+    if (themedSelectMenuEl) {
+      themedSelectMenuEl.classList.add('hidden');
+      themedSelectMenuEl.innerHTML = '';
+    }
+    if (returnFocus) prevBtn.focus();
+    return true;
+  }
+
+  function syncAllThemedSelects() {
+    themedSelectPairs.forEach(({ select, labelEl }) => {
+      const selected = select.options[select.selectedIndex] || select.options[0];
+      labelEl.textContent = selected ? selected.textContent : '';
+    });
+  }
+
+  function openThemedSelectMenu(pair) {
+    const { select, button } = pair;
+    if (activeThemedSelect && activeThemedSelect.select === select) {
+      closeThemedSelectMenu();
+      return;
+    }
+    closeThemedSelectMenu();
+
+    const menu = ensureThemedSelectMenu();
+    menu.innerHTML = '';
+    activeThemedSelect = pair;
+    button.setAttribute('aria-expanded', 'true');
+
+    Array.from(select.options).forEach((opt) => {
+      const optBtn = document.createElement('button');
+      optBtn.type = 'button';
+      optBtn.className = 'themed-select-option';
+      optBtn.setAttribute('role', 'option');
+      const isSelected = opt.value === select.value;
+      optBtn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      if (isSelected) optBtn.classList.add('is-selected');
+
+      const textSpan = document.createElement('span');
+      textSpan.textContent = opt.textContent;
+      optBtn.appendChild(textSpan);
+
+      if (isSelected) {
+        const checkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        checkSvg.setAttribute('viewBox', '0 0 12 12');
+        checkSvg.setAttribute('width', '12');
+        checkSvg.setAttribute('height', '12');
+        checkSvg.setAttribute('aria-hidden', 'true');
+        checkSvg.innerHTML =
+          '<path d="M2.2 6.3 L4.8 8.8 L9.8 3.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+        optBtn.appendChild(checkSvg);
+      }
+
+      optBtn.addEventListener('click', () => {
+        if (select.value !== opt.value) {
+          select.value = opt.value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        syncAllThemedSelects();
+        closeThemedSelectMenu(true);
+      });
+
+      menu.appendChild(optBtn);
+    });
+
+    const rect = button.getBoundingClientRect();
+    const width = Math.min(window.innerWidth - 16, Math.max(rect.width, 190));
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+
+    menu.style.width = `${width}px`;
+    menu.style.left = `${left}px`;
+    menu.style.top = '0px';
+    menu.classList.remove('hidden');
+
+    const menuHeight = menu.offsetHeight || 220;
+    const fitsBelow = rect.bottom + 5 + menuHeight <= window.innerHeight - 8;
+    const top = fitsBelow
+      ? rect.bottom + 5
+      : Math.max(8, rect.top - menuHeight - 5);
+    menu.style.top = `${top}px`;
+  }
+
+  function initThemedSelects() {
+    [els.prefWeight, els.prefTick, els.graphStepInput].forEach((select) => {
+      if (!select || select.dataset.themedInit === '1') return;
+      select.dataset.themedInit = '1';
+      select.classList.add('themed-select-native');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = `${select.id}-trigger`;
+      btn.className = 'themed-select-btn';
+      btn.setAttribute('aria-haspopup', 'listbox');
+      btn.setAttribute('aria-expanded', 'false');
+
+      const labelEl = document.createElement('span');
+      const caretSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      caretSvg.setAttribute('class', 'themed-select-caret');
+      caretSvg.setAttribute('viewBox', '0 0 12 12');
+      caretSvg.setAttribute('width', '12');
+      caretSvg.setAttribute('height', '12');
+      caretSvg.setAttribute('aria-hidden', 'true');
+      caretSvg.innerHTML =
+        '<path d="M2.5 4.5 L6 8 L9.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+
+      btn.append(labelEl, caretSvg);
+      select.insertAdjacentElement('afterend', btn);
+
+      const pair = { select, button: btn, labelEl };
+      themedSelectPairs.push(pair);
+
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openThemedSelectMenu(pair);
+      });
+
+      select.addEventListener('change', syncAllThemedSelects);
+    });
+
+    syncAllThemedSelects();
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!activeThemedSelect) return;
+      if (
+        e.target.closest('.themed-select-menu') ||
+        e.target.closest('.themed-select-btn')
+      ) {
+        return;
+      }
+      closeThemedSelectMenu();
+    });
+
+    document.querySelectorAll('.modal-body').forEach((bodyEl) => {
+      bodyEl.addEventListener('scroll', () => closeThemedSelectMenu());
+    });
+    window.addEventListener('resize', () => closeThemedSelectMenu());
+  }
+
   function bindEvents() {
+    initThemedSelects();
     els.btnPrevMonth.addEventListener('click', () => {
       navigateToMonth(shiftMonthKey(state.currentMonth, -1));
     });
@@ -2914,6 +3080,7 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (closeThemedSelectMenu(true)) return;
         if (isMonthPopoverOpen()) {
           closeMonthPopover();
           els.monthPickerBtn?.focus();
