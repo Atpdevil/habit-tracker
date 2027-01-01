@@ -27,7 +27,7 @@ async function bootstrapCloudSync() {
         sendPasswordResetEmail,
         signOut
       },
-      { getFirestore, doc, getDoc, setDoc, onSnapshot }
+      { initializeFirestore, doc, getDoc, setDoc, onSnapshot }
     ] = await Promise.all([
       import('https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js'),
       import('https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js'),
@@ -36,7 +36,7 @@ async function bootstrapCloudSync() {
 
     const app = initializeApp(payload.firebaseConfig);
     const auth = getAuth(app);
-    const db = getFirestore(app);
+    const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
     const googleProvider = new GoogleAuthProvider();
 
     function userJournalRef(uid) {

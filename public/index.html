@@ -75,6 +75,14 @@
 
   <!-- Main Desk Workspace & 2D Two-Page Open Book -->
   <main class="desk-stage">
+    <div id="cloud-error-banner" class="cloud-error-banner hidden" role="alert">
+      <span id="cloud-error-text"></span>
+      <div class="welcome-actions">
+        <button id="btn-cloud-retry" class="tip-link" type="button">Retry Sync</button>
+        <button id="btn-cloud-dismiss" class="tip-close" type="button" aria-label="Dismiss">&times;</button>
+      </div>
+    </div>
+
     <div id="welcome-tip" class="welcome-tip hidden" role="status">
       <span>
         Your blank journal page is ready. Click any day to write a memorable moment, click squares to tick habits, or click the graph to plot sleep/metrics.

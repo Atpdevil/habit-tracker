@@ -151,6 +151,10 @@
     btnBackup: document.getElementById('btn-backup'),
     btnAuth: document.getElementById('btn-auth'),
     btnAuthMobile: document.getElementById('btn-auth-mobile'),
+    cloudErrorBanner: document.getElementById('cloud-error-banner'),
+    cloudErrorText: document.getElementById('cloud-error-text'),
+    btnCloudRetry: document.getElementById('btn-cloud-retry'),
+    btnCloudDismiss: document.getElementById('btn-cloud-dismiss'),
     modalAuth: document.getElementById('modal-auth'),
     btnAuthSkip: document.getElementById('btn-auth-skip'),
     authSignedOut: document.getElementById('auth-signed-out'),
@@ -442,27 +446,90 @@
     return { merged, changed };
   }
 
+  function sanitizeMonthForCloud(rawMonth) {
+    const clean = {
+      moments: {},
+      wins: [],
+      checks: {},
+      graph: {},
+      notes: typeof rawMonth?.notes === 'string' ? rawMonth.notes.slice(0, 20000) : '',
+      goal: typeof rawMonth?.goal === 'string' ? rawMonth.goal.slice(0, 2000) : ''
+    };
+    if (rawMonth?.moments && typeof rawMonth.moments === 'object') {
+      Object.entries(rawMonth.moments).slice(0, 31).forEach(([k, v]) => {
+        if (typeof v === 'string' && v !== '') clean.moments[String(k)] = v;
+      });
+    }
+    if (Array.isArray(rawMonth?.wins)) {
+      clean.wins = rawMonth.wins.slice(0, 20).map((w) => (typeof w === 'string' ? w : ''));
+    }
+    if (rawMonth?.checks && typeof rawMonth.checks === 'object') {
+      Object.entries(rawMonth.checks).slice(0, 31).forEach(([d, dayObj]) => {
+        if (dayObj && typeof dayObj === 'object') {
+          clean.checks[String(d)] = dayObj;
+        }
+      });
+    }
+    if (rawMonth?.graph && typeof rawMonth.graph === 'object') {
+      Object.entries(rawMonth.graph).slice(0, 31).forEach(([d, v]) => {
+        if (typeof v === 'number' && Number.isFinite(v)) clean.graph[String(d)] = v;
+      });
+    }
+    if (typeof rawMonth?.customTitle === 'string' && rawMonth.customTitle.trim()) {
+      clean.customTitle = rawMonth.customTitle.trim().slice(0, 60);
+    }
+    return clean;
+  }
+
   function buildCloudPayload(journal) {
     state.writeSeq += 1;
     state.lastClientWriteId = `${state.sessionPrefix}-${state.writeSeq}`;
+    const cleanMonths = {};
+    Object.entries(journal.months || {}).slice(0, 120).forEach(([mKey, mVal]) => {
+      if (mVal && typeof mVal === 'object') {
+        cleanMonths[String(mKey)] = sanitizeMonthForCloud(mVal);
+      }
+    });
     return {
       version: 1,
-      habits: journal.habits,
-      graphConfig: journal.graphConfig,
-      headings: journal.headings,
-      preferences: journal.preferences,
-      months: journal.months,
+      habits: journal.habits.slice(0, 40).map((h) => ({
+        id: String(h.id || 'h-item').slice(0, 80),
+        name: String(h.name || 'Habit').slice(0, 60),
+        gapAfter: Boolean(h.gapAfter)
+      })),
+      graphConfig: {
+        title: String(journal.graphConfig?.title || 'Sleep (hrs)').slice(0, 40),
+        min: Number(journal.graphConfig?.min ?? 4),
+        max: Number(journal.graphConfig?.max ?? 9),
+        step: Number(journal.graphConfig?.step ?? 0.5)
+      },
+      headings: { ...DEFAULT_HEADINGS, ...(journal.headings || {}) },
+      preferences: { ...DEFAULT_JOURNAL.preferences, ...(journal.preferences || {}) },
+      months: cleanMonths,
       updatedAt: Date.now(),
       clientWriteId: state.lastClientWriteId
     };
   }
 
+  function setCloudError(reason) {
+    state.lastCloudError = reason || '';
+    if (!els.cloudErrorBanner) return;
+    if (state.lastCloudError) {
+      els.cloudErrorText.textContent = `Cloud sync issue: ${state.lastCloudError}`;
+      els.cloudErrorBanner.classList.remove('hidden');
+    } else {
+      els.cloudErrorBanner.classList.add('hidden');
+      els.cloudErrorText.textContent = '';
+    }
+  }
+
   function setSaveStatus(mode, text, titleText = '') {
-    els.saveStatus.className = `save-status save-status-desktop ${mode}`;
+    const errClass = state.lastCloudError ? ' has-error' : '';
+    els.saveStatus.className = `save-status save-status-desktop ${mode}${errClass}`;
     els.saveStatusText.textContent = text;
     els.saveStatus.title = titleText || text;
     if (els.saveStatusMobile) {
-      els.saveStatusMobile.className = `save-status save-status-mobile ${mode}`;
+      els.saveStatusMobile.className = `save-status save-status-mobile ${mode}${errClass}`;
       els.saveStatusMobile.title = titleText || text;
     }
   }
@@ -535,12 +602,15 @@
       code === 'failed-precondition' ||
       code === 'not-found'
     ) {
-      return 'Cloud Firestore is not enabled on this project yet (or the Google API key restricts Cloud Firestore API). Enable Firestore Database "(default)" in Firebase Console and check API restrictions.';
+      return `Cloud Firestore "(default)" database is not enabled yet (or API key restricts Cloud Firestore API). [${code || 'service-denied'}]`;
     }
     if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
-      return 'Firestore rules blocked access. Paste firestore.rules in Firebase Console -> Firestore Database -> Rules and click Publish.';
+      return `Firestore rules blocked access — publish firestore.rules in Firebase Console -> Firestore -> Rules. [${code || 'permission-denied'}]`;
     }
-    return msg || 'Could not complete sync.';
+    if (code === 'unavailable' || msg.includes('client is offline')) {
+      return `Could not reach Cloud Firestore (check that Firestore "(default)" database exists in Firebase Console and you are online). [${code || 'unavailable'}]`;
+    }
+    return code ? `${msg || 'Sync error'} [${code}]` : (msg || 'Could not complete sync.');
   }
 
   async function loadJournal() {
@@ -664,13 +734,13 @@
       const payload = buildCloudPayload(state.journal);
       await cloud.saveUserJournal(state.cloudUser.uid, payload);
       state.lastSyncedAt = payload.updatedAt;
-      state.lastCloudError = '';
+      setCloudError('');
       setSaveStatus('saved', 'Synced');
     } catch (err) {
       console.error('Cloud sync write error:', err);
       const reason = formatAuthError(err);
-      state.lastCloudError = reason;
-      setSaveStatus('local-only', 'Sync error', reason);
+      setCloudError(reason);
+      setSaveStatus('local-only', 'Sync error (details)', reason);
     } finally {
       state.cloudSaveInFlight = false;
       if (state.cloudSavePending) {
@@ -689,6 +759,7 @@
     if (!cloud) return;
 
     if (!user) {
+      setCloudError('');
       if (prevUser) {
         state.journal = structuredClone(DEFAULT_JOURNAL);
         await loadJournal();
@@ -722,7 +793,7 @@
       }
 
       localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
-      state.lastCloudError = '';
+      setCloudError('');
       state.lastSyncedAt = Number(remoteRaw?.updatedAt || Date.now());
       renderBook(false);
       setSaveStatus('saved', 'Synced');
@@ -736,7 +807,7 @@
           const isTypingOnPage = active && active.closest && active.closest('.page');
           state.journal = nextJournal;
           state.lastSyncedAt = Number(remoteData.updatedAt || Date.now());
-          state.lastCloudError = '';
+          setCloudError('');
           localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
           if (isTypingOnPage) {
             state.pendingRemoteJournal = true;
@@ -748,7 +819,7 @@
         (err) => {
           console.error('Realtime sync error:', err);
           const reason = formatAuthError(err);
-          state.lastCloudError = reason;
+          setCloudError(reason);
           setSaveStatus('local-only', 'Cloud setup needed', reason);
         }
       );
@@ -764,7 +835,7 @@
         }
       }
       const reason = formatAuthError(err);
-      state.lastCloudError = reason;
+      setCloudError(reason);
       setSaveStatus('local-only', 'Cloud setup needed', reason);
       showAuthFeedback(reason);
     }
@@ -784,13 +855,13 @@
 
       state.journal = normalizeJournal(remoteData);
       state.lastSyncedAt = remoteTs || Date.now();
-      state.lastCloudError = '';
+      setCloudError('');
       localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
       renderBook(false);
       setSaveStatus('saved', 'Synced');
     } catch (err) {
       const reason = formatAuthError(err);
-      state.lastCloudError = reason;
+      setCloudError(reason);
       setSaveStatus('local-only', 'Cloud setup needed', reason);
     }
   }
@@ -2246,6 +2317,14 @@
     }
     els.saveStatus.addEventListener('click', () => {
       if (state.lastCloudError) openAuthModal();
+    });
+    els.btnCloudRetry.addEventListener('click', () => {
+      if (state.cloudUser) {
+        handleCloudUserChanged(state.cloudUser);
+      }
+    });
+    els.btnCloudDismiss.addEventListener('click', () => {
+      els.cloudErrorBanner.classList.add('hidden');
     });
     els.btnAuthSkip.addEventListener('click', () => {
       sessionStorage.setItem('habitBookAuthSkipped', '1');
