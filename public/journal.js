@@ -100,12 +100,15 @@
     'M5 19 L19 5 M4 13 L13 4 M12 19 L19 12 M6 6 L18 18 M8 20 L20 8'
   ];
 
+  const MIN_ZOOM = 0.7;
+  const MAX_ZOOM = 2.6;
+
   const state = {
     journal: structuredClone(DEFAULT_JOURNAL),
     currentMonth: getTodayMonthKey(),
     penMode: 'done', // 'done' | 'missed'
-    mobileViewMode: 'rotated', // 'rotated' | 'left' | 'right'
-    mobileZoomed: false,
+    userZoom: 1,
+    zoomTimer: null,
     isRotated90: false,
     serverMode: true,
     cloudUser: null,
@@ -127,6 +130,7 @@
   // Cached DOM references
   const els = {
     deskBar: document.querySelector('.desk-bar'),
+    deskStage: document.querySelector('.desk-stage'),
     bookScrollWrap: document.getElementById('book-scroll-wrap'),
     bookStageBox: document.getElementById('book-stage-box'),
     leftGrid: document.getElementById('left-page-grid'),
@@ -136,10 +140,6 @@
     btnPrevMonth: document.getElementById('btn-prev-month'),
     btnNextMonth: document.getElementById('btn-next-month'),
     btnToday: document.getElementById('btn-today'),
-    btnViewRotated: document.getElementById('btn-view-rotated'),
-    btnViewLeft: document.getElementById('btn-view-left'),
-    btnViewRight: document.getElementById('btn-view-right'),
-    btnViewZoom: document.getElementById('btn-view-zoom'),
     btnModeDone: document.getElementById('btn-mode-done'),
     btnModeMissed: document.getElementById('btn-mode-missed'),
     btnHabits: document.getElementById('btn-habits'),
@@ -1777,88 +1777,75 @@
   function applyResponsiveBookLayout() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const isCompact = vw <= 900 || vh <= 560;
+    const isTouchOnly =
+      window.matchMedia('(hover: none) and (pointer: coarse)').matches &&
+      !window.matchMedia('(any-pointer: fine)').matches;
     const isLandscape = vw > vh;
+    const isPortraitPhone = isTouchOnly && !isLandscape && vw <= 920;
 
-    document.body.classList.remove(
-      'mobile-page-left',
-      'mobile-page-right',
-      'is-rotated-90',
-      'is-zoomed-pan'
-    );
+    document.body.classList.remove('is-rotated-90', 'is-zoomed-pan');
 
     const barHeight = els.deskBar ? els.deskBar.offsetHeight : 60;
-    const penExtra = !isCompact && vw > 980 ? 52 : 0;
-    const availW = Math.max(260, vw - (isCompact ? 22 : 36 + penExtra));
-    const availH = Math.max(260, vh - barHeight - (isCompact ? 76 : 98));
+    const tipExtra =
+      els.welcomeTip && !els.welcomeTip.classList.contains('hidden')
+        ? els.welcomeTip.offsetHeight + 12
+        : 0;
+    const errExtra =
+      els.cloudErrorBanner && !els.cloudErrorBanner.classList.contains('hidden')
+        ? els.cloudErrorBanner.offsetHeight + 10
+        : 0;
+    const penExtra = !isTouchOnly && vw > 720 ? 52 : 0;
+    const availW = Math.max(260, vw - (isPortraitPhone ? 22 : 36 + penExtra));
+    const availH = Math.max(
+      240,
+      vh - barHeight - tipExtra - errExtra - (isPortraitPhone ? 76 : 98)
+    );
 
-    els.bookScrollWrap.style.maxHeight = '';
+    const natW = els.bookCover.offsetWidth || 980;
+    const natH = els.bookCover.offsetHeight || 780;
 
-    if (!isCompact) {
-      state.isRotated90 = false;
-      const natW = els.bookCover.offsetWidth || 980;
-      const natH = els.bookCover.offsetHeight || 780;
-      const fitScale = Math.min(availW / natW, availH / natH, 1);
-
-      if (fitScale < 0.995) {
-        els.bookStageBox.style.width = `${Math.ceil(natW * fitScale)}px`;
-        els.bookStageBox.style.height = `${Math.ceil(natH * fitScale)}px`;
-        els.bookCover.style.position = 'absolute';
-        els.bookCover.style.left = '50%';
-        els.bookCover.style.top = '50%';
-        els.bookCover.style.transform = `translate(-50%, -50%) scale(${fitScale.toFixed(4)})`;
-      } else {
-        els.bookStageBox.style.width = '';
-        els.bookStageBox.style.height = '';
-        els.bookCover.style.position = '';
-        els.bookCover.style.left = '';
-        els.bookCover.style.top = '';
-        els.bookCover.style.transform = '';
-      }
-      return;
-    }
-
-    if (state.mobileViewMode === 'left') {
-      document.body.classList.add('mobile-page-left');
-    } else if (state.mobileViewMode === 'right') {
-      document.body.classList.add('mobile-page-right');
-    }
-
-    // Update mobile view switcher buttons (plain text, no emojis)
-    els.btnViewRotated.textContent = isLandscape ? 'Spread' : 'Rotate';
-    els.btnViewRotated.classList.toggle('active', state.mobileViewMode === 'rotated');
-    els.btnViewLeft.classList.toggle('active', state.mobileViewMode === 'left');
-    els.btnViewRight.classList.toggle('active', state.mobileViewMode === 'right');
-    els.btnViewZoom.classList.toggle('active', state.mobileZoomed);
-    els.btnViewZoom.textContent = state.mobileZoomed ? 'Fit' : 'Zoom';
-
-    if (state.mobileZoomed) {
-      document.body.classList.add('is-zoomed-pan');
-      els.bookScrollWrap.style.maxHeight = `${Math.floor(availH - 10)}px`;
-    }
-
-    const natW = els.bookCover.offsetWidth || 880;
-    const natH = els.bookCover.offsetHeight || 700;
-
-    let scale = 1;
+    let fitScale = 1;
     let rotateDeg = 0;
 
-    if (state.mobileViewMode === 'rotated' && !isLandscape) {
+    if (isPortraitPhone) {
       rotateDeg = 90;
       state.isRotated90 = true;
       document.body.classList.add('is-rotated-90');
-      const fitScale = Math.min(availW / natH, availH / natW, 1);
-      const zoomScale = Math.min(0.92, Math.max(fitScale * 1.48, availH / natW));
-      scale = state.mobileZoomed ? zoomScale : fitScale;
+      fitScale = Math.min(availW / natH, availH / natW, 1);
     } else {
       state.isRotated90 = false;
-      const fitScale = Math.min(availW / natW, 1);
-      const zoomScale = Math.min(1.05, Math.max(fitScale * 1.32, 0.95));
-      scale = state.mobileZoomed ? zoomScale : fitScale;
+      fitScale = Math.min(availW / natW, availH / natH, 1);
     }
 
+    const scale = Math.min(MAX_ZOOM, Math.max(0.42, fitScale * state.userZoom));
     const visualW = rotateDeg ? natH * scale : natW * scale;
     const visualH = rotateDeg ? natW * scale : natH * scale;
+    const needsPan =
+      state.userZoom > 1.01 || visualW > availW + 2 || visualH > availH + 2;
+
+    if (needsPan) {
+      document.body.classList.add('is-zoomed-pan');
+      const wrapTop = Math.max(barHeight, Math.round(els.bookScrollWrap.getBoundingClientRect().top));
+      const panMaxH = Math.max(220, vh - wrapTop - 40);
+      els.bookScrollWrap.style.maxHeight = `${panMaxH}px`;
+    } else {
+      els.bookScrollWrap.style.maxHeight = '';
+      els.bookScrollWrap.scrollLeft = 0;
+      els.bookScrollWrap.scrollTop = 0;
+    }
+
+    const isNaturalUnscaled =
+      !rotateDeg && Math.abs(state.userZoom - 1) < 0.001 && fitScale >= 0.995;
+
+    if (isNaturalUnscaled) {
+      els.bookStageBox.style.width = '';
+      els.bookStageBox.style.height = '';
+      els.bookCover.style.position = '';
+      els.bookCover.style.left = '';
+      els.bookCover.style.top = '';
+      els.bookCover.style.transform = '';
+      return;
+    }
 
     els.bookStageBox.style.width = `${Math.ceil(visualW)}px`;
     els.bookStageBox.style.height = `${Math.ceil(visualH)}px`;
@@ -1870,23 +1857,256 @@
       : `translate(-50%, -50%) scale(${scale.toFixed(4)})`;
   }
 
+  function hasOpenModal() {
+    return Boolean(document.querySelector('.modal-backdrop:not(.hidden)'));
+  }
+
+  function isInteractiveTarget(target) {
+    if (!target || !target.closest) return false;
+    return Boolean(
+      target.closest(
+        'button, input, textarea, select, option, a, [role="button"], [contenteditable="true"], .graph-plot-layer, .graph-settings-cog, .desk-pen, .win-row, .habit-cell'
+      )
+    );
+  }
+
+  function setBookZoom(nextZoom, anchorX = null, anchorY = null, instant = true) {
+    const clampedRaw = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+    const clamped = Math.abs(clampedRaw - 1) < 0.008 ? 1 : clampedRaw;
+
+    const wrap = els.bookScrollWrap;
+    const box = els.bookStageBox;
+    let u = 0.5;
+    let v = 0.5;
+    let hasAnchor = false;
+    if (typeof anchorX === 'number' && typeof anchorY === 'number' && box && wrap) {
+      const r0 = box.getBoundingClientRect();
+      if (r0.width > 0 && r0.height > 0) {
+        u = (anchorX - r0.left) / r0.width;
+        v = (anchorY - r0.top) / r0.height;
+        hasAnchor = true;
+      }
+    }
+
+    if (instant) {
+      document.body.classList.add('is-zooming');
+      if (state.zoomTimer) clearTimeout(state.zoomTimer);
+      state.zoomTimer = setTimeout(() => {
+        document.body.classList.remove('is-zooming');
+        state.zoomTimer = null;
+      }, 140);
+    } else {
+      document.body.classList.remove('is-zooming');
+    }
+
+    state.userZoom = clamped;
+    applyResponsiveBookLayout();
+
+    if (hasAnchor && clamped > 1.01 && document.body.classList.contains('is-zoomed-pan')) {
+      const r1 = box.getBoundingClientRect();
+      const targetX = r1.left + u * r1.width;
+      const targetY = r1.top + v * r1.height;
+      wrap.scrollLeft += targetX - anchorX;
+      wrap.scrollTop += targetY - anchorY;
+    }
+  }
+
+  function bindZoomGestures() {
+    let ctrlKeyHeld = false;
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Control') ctrlKeyHeld = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Control') ctrlKeyHeld = false;
+    });
+    window.addEventListener('blur', () => {
+      ctrlKeyHeld = false;
+    });
+
+    // 1. Trackpad two-finger pinch & Ctrl/Cmd + mouse wheel zoom
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if ((!e.ctrlKey && !e.metaKey && !ctrlKeyHeld) || hasOpenModal()) return;
+        e.preventDefault();
+        const dy =
+          e.deltaMode === 1
+            ? e.deltaY * 32
+            : e.deltaMode === 2
+              ? e.deltaY * 400
+              : e.deltaY;
+        const factor = Math.exp(-dy * 0.0024);
+        setBookZoom(state.userZoom * factor, e.clientX, e.clientY, true);
+      },
+      { passive: false }
+    );
+
+    // 2. Safari macOS trackpad gesture events
+    let gestureStartZoom = 1;
+    window.addEventListener('gesturestart', (e) => {
+      if (hasOpenModal()) return;
+      e.preventDefault();
+      gestureStartZoom = state.userZoom;
+    });
+    window.addEventListener('gesturechange', (e) => {
+      if (hasOpenModal()) return;
+      e.preventDefault();
+      const r = els.bookStageBox.getBoundingClientRect();
+      setBookZoom(
+        gestureStartZoom * (e.scale || 1),
+        r.left + r.width / 2,
+        r.top + r.height / 2,
+        true
+      );
+    });
+
+    // 3. Keyboard shortcuts: Ctrl/Cmd + '+', '-', '0'
+    window.addEventListener('keydown', (e) => {
+      if (hasOpenModal()) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+          e.preventDefault();
+          const r = els.bookStageBox.getBoundingClientRect();
+          setBookZoom(state.userZoom * 1.16, r.left + r.width / 2, r.top + r.height / 2, false);
+        } else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
+          e.preventDefault();
+          const r = els.bookStageBox.getBoundingClientRect();
+          setBookZoom(state.userZoom / 1.16, r.left + r.width / 2, r.top + r.height / 2, false);
+        } else if (e.key === '0' || e.code === 'Numpad0') {
+          e.preventDefault();
+          setBookZoom(1, null, null, false);
+        }
+      }
+    });
+
+    // 4. Touchscreen two-finger pinch zoom
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+
+    function getTouchMetrics(touches) {
+      const [a, b] = [touches[0], touches[1]];
+      return {
+        dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY),
+        midX: (a.clientX + b.clientX) / 2,
+        midY: (a.clientY + b.clientY) / 2
+      };
+    }
+
+    els.bookScrollWrap.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 2 && !hasOpenModal()) {
+          pinchStartDist = Math.max(10, getTouchMetrics(e.touches).dist);
+          pinchStartZoom = state.userZoom;
+        }
+      },
+      { passive: true }
+    );
+
+    els.bookScrollWrap.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0 && !hasOpenModal()) {
+          e.preventDefault();
+          const { dist, midX, midY } = getTouchMetrics(e.touches);
+          setBookZoom(pinchStartZoom * (dist / pinchStartDist), midX, midY, true);
+        }
+      },
+      { passive: false }
+    );
+
+    const endPinch = (e) => {
+      if (e.touches.length < 2) {
+        pinchStartDist = 0;
+      }
+    };
+    els.bookScrollWrap.addEventListener('touchend', endPinch, { passive: true });
+    els.bookScrollWrap.addEventListener('touchcancel', endPinch, { passive: true });
+
+    // 5. Double-click blank paper / desk to toggle zoom or reset cleanly
+    if (els.deskStage) {
+      els.deskStage.addEventListener('dblclick', (e) => {
+        if (hasOpenModal()) return;
+        if (
+          isInteractiveTarget(e.target) ||
+          e.target.closest('.desk-bar, .welcome-tip, .cloud-error-banner')
+        ) {
+          return;
+        }
+        if (e.target.closest('#book-cover')) {
+          const targetZoom = state.userZoom > 1.05 ? 1 : 1.55;
+          setBookZoom(targetZoom, e.clientX, e.clientY, false);
+        } else if (state.userZoom !== 1) {
+          setBookZoom(1, null, null, false);
+        }
+      });
+    }
+
+    // 6. Drag-to-pan on non-interactive surfaces when zoomed beyond viewport
+    let panState = null;
+
+    els.bookScrollWrap.addEventListener('pointerdown', (e) => {
+      if (
+        e.pointerType !== 'mouse' ||
+        e.button !== 0 ||
+        hasOpenModal() ||
+        !document.body.classList.contains('is-zoomed-pan')
+      ) {
+        return;
+      }
+      if (isInteractiveTarget(e.target)) return;
+      panState = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        scrollLeft: els.bookScrollWrap.scrollLeft,
+        scrollTop: els.bookScrollWrap.scrollTop,
+        active: false
+      };
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!panState || e.pointerId !== panState.pointerId) return;
+      const dx = e.clientX - panState.startX;
+      const dy = e.clientY - panState.startY;
+      if (!panState.active && Math.hypot(dx, dy) > 5) {
+        panState.active = true;
+        document.body.classList.add('is-panning');
+      }
+      if (panState.active) {
+        els.bookScrollWrap.scrollLeft = panState.scrollLeft - dx;
+        els.bookScrollWrap.scrollTop = panState.scrollTop - dy;
+      }
+    });
+
+    const stopPan = (e) => {
+      if (!panState || (e && e.pointerId !== panState.pointerId)) return;
+      if (panState.active) {
+        document.body.classList.remove('is-panning');
+      }
+      panState = null;
+    };
+    window.addEventListener('pointerup', stopPan);
+    window.addEventListener('pointercancel', stopPan);
+  }
+
   function renderBook(animateFlip = false) {
     applyPreferencesToBody();
     els.monthPicker.value = state.currentMonth;
     renderLeftPage();
     renderRightPage();
+    if (isJournalEmpty() && !sessionStorage.getItem('habitBookTipDismissed')) {
+      els.welcomeTip.classList.remove('hidden');
+    } else {
+      els.welcomeTip.classList.add('hidden');
+    }
+
     applyResponsiveBookLayout();
 
     if (animateFlip) {
       els.bookCover.classList.remove('page-flip');
       void els.bookCover.offsetWidth;
       els.bookCover.classList.add('page-flip');
-    }
-
-    if (isJournalEmpty() && !sessionStorage.getItem('habitBookTipDismissed')) {
-      els.welcomeTip.classList.remove('hidden');
-    } else {
-      els.welcomeTip.classList.add('hidden');
     }
   }
 
@@ -2244,28 +2464,7 @@
       navigateToMonth(getTodayMonthKey());
     });
 
-    els.btnViewRotated.addEventListener('click', () => {
-      state.mobileViewMode = 'rotated';
-      state.mobileZoomed = false;
-      applyResponsiveBookLayout();
-    });
-
-    els.btnViewLeft.addEventListener('click', () => {
-      state.mobileViewMode = 'left';
-      state.mobileZoomed = false;
-      applyResponsiveBookLayout();
-    });
-
-    els.btnViewRight.addEventListener('click', () => {
-      state.mobileViewMode = 'right';
-      state.mobileZoomed = false;
-      applyResponsiveBookLayout();
-    });
-
-    els.btnViewZoom.addEventListener('click', () => {
-      state.mobileZoomed = !state.mobileZoomed;
-      applyResponsiveBookLayout();
-    });
+    bindZoomGestures();
 
     let resizeRaf = null;
     const scheduleLayoutUpdate = () => {
@@ -2325,6 +2524,7 @@
     });
     els.btnCloudDismiss.addEventListener('click', () => {
       els.cloudErrorBanner.classList.add('hidden');
+      applyResponsiveBookLayout();
     });
     els.btnAuthSkip.addEventListener('click', () => {
       sessionStorage.setItem('habitBookAuthSkipped', '1');
@@ -2454,6 +2654,7 @@
     els.btnTipDismiss.addEventListener('click', () => {
       sessionStorage.setItem('habitBookTipDismissed', '1');
       els.welcomeTip.classList.add('hidden');
+      applyResponsiveBookLayout();
     });
 
     // Modal close buttons & backdrop clicks
@@ -2472,7 +2673,14 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach(closeModal);
+        if (hasOpenModal()) {
+          document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach(closeModal);
+        } else if (
+          state.userZoom !== 1 &&
+          !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)
+        ) {
+          setBookZoom(1, null, null, false);
+        }
       }
     });
 
