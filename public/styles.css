@@ -2,8 +2,8 @@
   /* Strict integer grid cell size prevents subpixel drift across 38 rows */
   --cell: 22px;
   --total-rows: 38;
-  --left-cols: 24;
-  --right-cols: 24;
+  --left-cols: 32;
+  --right-cols: 32;
 
   /* Theme & Paper defaults (Classic Cream & Walnut) */
   --desk-bg: #543b29;
@@ -912,7 +912,7 @@ body.theme-midnight-slate.grid-minimal .page {
   position: absolute;
   top: calc(1 * var(--cell));
   left: calc(1 * var(--cell));
-  width: calc(13 * var(--cell));
+  width: calc(18 * var(--cell));
   height: calc(2 * var(--cell));
   display: flex;
   align-items: flex-end;
@@ -983,25 +983,25 @@ body.theme-midnight-slate.grid-minimal .page {
 .heading-moments {
   top: calc(5 * var(--cell));
   left: calc(1 * var(--cell));
-  width: calc(13 * var(--cell));
+  width: calc(18 * var(--cell));
 }
 
 .heading-wins {
   top: calc(5 * var(--cell));
-  left: calc(15 * var(--cell));
-  width: calc(8 * var(--cell));
+  left: calc(20 * var(--cell));
+  width: calc(11 * var(--cell));
 }
 
 .heading-stats {
   top: calc(15 * var(--cell));
-  left: calc(15 * var(--cell));
-  width: calc(8 * var(--cell));
+  left: calc(20 * var(--cell));
+  width: calc(11 * var(--cell));
 }
 
 .heading-notes {
   top: calc(24 * var(--cell));
-  left: calc(15 * var(--cell));
-  width: calc(8 * var(--cell));
+  left: calc(20 * var(--cell));
+  width: calc(11 * var(--cell));
 }
 
 /* Day Rows (Left Page & Right Page aligned strictly at row = 6 + d - 1) */
@@ -1047,7 +1047,7 @@ body.theme-midnight-slate.grid-minimal .page {
 .moment-input {
   position: absolute;
   left: calc(1 * var(--cell));
-  width: calc(12 * var(--cell));
+  width: calc(17 * var(--cell));
   height: var(--cell);
   padding: 0 4px;
   border: none;
@@ -1078,8 +1078,8 @@ body.theme-midnight-slate.grid-minimal .page {
 /* Monthly Wins Inputs */
 .win-row {
   position: absolute;
-  left: calc(15 * var(--cell));
-  width: calc(8 * var(--cell));
+  left: calc(20 * var(--cell));
+  width: calc(11 * var(--cell));
   height: var(--cell);
   display: flex;
   align-items: center;
@@ -1122,8 +1122,8 @@ body.theme-midnight-slate.grid-minimal .page {
 .stats-block {
   position: absolute;
   top: calc(16 * var(--cell));
-  left: calc(15 * var(--cell));
-  width: calc(8 * var(--cell));
+  left: calc(20 * var(--cell));
+  width: calc(11 * var(--cell));
   height: calc(7 * var(--cell));
   display: flex;
   flex-direction: column;
@@ -1147,7 +1147,7 @@ body.theme-midnight-slate.grid-minimal .page {
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: calc(5.4 * var(--cell));
+  max-width: calc(7.2 * var(--cell));
 }
 
 .stat-legend {
@@ -1196,8 +1196,8 @@ body.theme-midnight-slate.grid-minimal .page {
 .notes-textarea {
   position: absolute;
   top: calc(25 * var(--cell));
-  left: calc(15 * var(--cell));
-  width: calc(8 * var(--cell));
+  left: calc(20 * var(--cell));
+  width: calc(11 * var(--cell));
   height: calc(11 * var(--cell));
   border: none;
   background: transparent;
@@ -1549,10 +1549,31 @@ body.theme-midnight-slate.grid-minimal .page {
   transform: translateY(-4px) rotate(-1.5deg);
 }
 
-@media (hover: none) and (pointer: coarse) and (max-width: 980px), (max-width: 720px) {
-  .desk-pen {
-    display: none;
-  }
+.desk-pen-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+body.is-rotated-90 .book-scene {
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.is-rotated-90 .desk-pen-slot {
+  width: min(240px, 68vw);
+  height: 24px;
+}
+
+body.is-rotated-90 .desk-pen {
+  height: min(220px, 60vw);
+  transform: rotate(90deg);
+  transform-origin: center;
+}
+
+body.is-rotated-90 .desk-pen:hover {
+  transform: rotate(90deg) scale(1.04);
 }
 
 .pen-top-button {
@@ -2351,15 +2372,15 @@ body.theme-midnight-slate.grid-minimal .page {
   }
 
   .book-scroll-wrap {
-    padding: 8px 6px 16px;
+    padding: 6px 4px 12px;
   }
 
   .desk-pen {
-    display: none;
+    height: 220px;
   }
 
   .desk-hint {
-    margin: 6px 12px 0;
+    margin: 4px 12px 0;
     font-size: 11px;
     line-height: 1.4;
   }
@@ -2440,7 +2461,7 @@ body.theme-midnight-slate.grid-minimal .page {
   }
 
   :root {
-    --cell: 17px !important;
+    --cell: 15px !important;
   }
 
   html,

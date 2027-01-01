@@ -39,10 +39,10 @@
 
     <div class="desk-bar-group desk-bar-mobile-views">
       <div class="pen-mode-group mobile-pen-clone-target" role="group" aria-label="Tick pen mode">
-        <button id="btn-mode-done" class="mode-btn active" type="button" title="Left-click ticks Done">
+        <button id="btn-mode-done" class="mode-btn active" type="button" title="Click ticks Done; double-click marks × Missed">
           <span class="mode-swatch swatch-done"></span> Done
         </button>
-        <button id="btn-mode-missed" class="mode-btn" type="button" title="Left-click marks Missed (or right-click anytime)">
+        <button id="btn-mode-missed" class="mode-btn" type="button" title="Single-click marks Missed (or double-click any square anytime)">
           <span class="mode-swatch swatch-missed">×</span> Missed
         </button>
       </div>
@@ -122,20 +122,22 @@
         </div>
 
         <!-- Interactive Desk Pen Prop (reflects selected pen model & ink, click to customize) -->
-        <aside id="desk-pen" class="desk-pen pen-matte-black" role="button" tabindex="0" title="Click to change pen, nib & ink">
-          <div class="pen-top-button"></div>
-          <div class="pen-clip"></div>
-          <div class="pen-body"></div>
-          <div class="pen-ring"></div>
-          <div class="pen-cone"></div>
-          <div class="pen-tip"></div>
-        </aside>
+        <div class="desk-pen-slot">
+          <aside id="desk-pen" class="desk-pen pen-matte-black" role="button" tabindex="0" title="Click to change pen, nib & ink">
+            <div class="pen-top-button"></div>
+            <div class="pen-clip"></div>
+            <div class="pen-body"></div>
+            <div class="pen-ring"></div>
+            <div class="pen-cone"></div>
+            <div class="pen-tip"></div>
+          </aside>
+        </div>
       </div>
     </div>
 
     <!-- Subtle footer hint -->
     <p class="desk-hint">
-      Click any heading to rename • Click square to tick Done • Right-click to mark × Missed • Click graph row to plot • Pinch or Ctrl + scroll to zoom • Saved in <code>data/journal.json</code>
+      Click any heading to rename • Click square to tick Done • Double-click to mark × Missed • Click graph row to plot • Pinch or Ctrl + scroll to zoom • Saved in <code>data/journal.json</code>
     </p>
   </main>
 

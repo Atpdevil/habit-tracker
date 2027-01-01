@@ -127,10 +127,13 @@
     hoveredDay: null
   };
 
+  let pendingHabitTap = null;
+
   // Cached DOM references
   const els = {
     deskBar: document.querySelector('.desk-bar'),
     deskStage: document.querySelector('.desk-stage'),
+    deskHint: document.querySelector('.desk-hint'),
     bookScrollWrap: document.getElementById('book-scroll-wrap'),
     bookStageBox: document.getElementById('book-stage-box'),
     leftGrid: document.getElementById('left-page-grid'),
@@ -683,7 +686,16 @@
     }, 140);
   }
 
+  function flushPendingHabitTap() {
+    if (!pendingHabitTap) return;
+    const pending = pendingHabitTap;
+    clearTimeout(pending.timer);
+    pendingHabitTap = null;
+    pending.commitSingle();
+  }
+
   function flushPendingSaves() {
+    flushPendingHabitTap();
     if (!state.saveTimer) return;
     clearTimeout(state.saveTimer);
     state.saveTimer = null;
@@ -919,7 +931,7 @@
 
     const habitsStartCol = 1;
     const habitsEndCol = col;
-    const graphStartCol = col + 1;
+    const graphStartCol = col + 2;
 
     const span = graphConfig.max - graphConfig.min;
     const isCleanIntegerSpan =
@@ -928,7 +940,7 @@
       span >= 2 &&
       span <= 8;
 
-    const graphCols = isCleanIntegerSpan ? span + 1 : 6;
+    const graphCols = isCleanIntegerSpan ? Math.max(11, span * 2 + 1) : 10;
     const ticks = [];
     if (isCleanIntegerSpan) {
       for (let v = graphConfig.min; v <= graphConfig.max; v += 1) {
@@ -943,7 +955,7 @@
     }
 
     const graphEndCol = graphStartCol + graphCols;
-    const totalCols = Math.max(24, graphEndCol + 2);
+    const totalCols = Math.max(32, graphEndCol + 5);
     const goalCol = totalCols - 2;
 
     return {
@@ -1221,7 +1233,7 @@
       row.dataset.dayRow = String(d);
       row.style.top = `calc(${6 + d - 1} * var(--cell))`;
       row.style.left = 'calc(1 * var(--cell))';
-      row.style.width = 'calc(13 * var(--cell))';
+      row.style.width = 'calc(18 * var(--cell))';
       if (isWeekend(key, d)) row.classList.add('is-weekend');
       if (isToday(key, d)) row.classList.add('is-today');
 
@@ -1436,13 +1448,35 @@
         applyCellState(cellBtn, status, d, idx);
 
         cellBtn.addEventListener('click', (e) => {
-          const targetMode = e.shiftKey ? 'missed' : state.penMode;
-          toggleHabitCell(d, habit.id, idx, targetMode, cellBtn);
-        });
-
-        cellBtn.addEventListener('contextmenu', (e) => {
-          e.preventDefault();
-          toggleHabitCell(d, habit.id, idx, 'missed', cellBtn);
+          const tapKey = `${state.currentMonth}:${d}:${habit.id}`;
+          if (e.shiftKey) {
+            if (pendingHabitTap) {
+              clearTimeout(pendingHabitTap.timer);
+              pendingHabitTap = null;
+            }
+            toggleHabitCell(d, habit.id, idx, 'missed', cellBtn);
+            return;
+          }
+          if (pendingHabitTap && pendingHabitTap.key === tapKey) {
+            clearTimeout(pendingHabitTap.timer);
+            pendingHabitTap = null;
+            toggleHabitCell(d, habit.id, idx, 'missed', cellBtn);
+            return;
+          }
+          if (pendingHabitTap) {
+            flushPendingHabitTap();
+          }
+          const modeAtTap = state.penMode;
+          pendingHabitTap = {
+            key: tapKey,
+            timer: setTimeout(() => {
+              if (pendingHabitTap && pendingHabitTap.key === tapKey) {
+                pendingHabitTap = null;
+              }
+              toggleHabitCell(d, habit.id, idx, modeAtTap, cellBtn);
+            }, 250),
+            commitSingle: () => toggleHabitCell(d, habit.id, idx, modeAtTap, cellBtn)
+          };
         });
 
         cellBtn.addEventListener('mouseenter', () => highlightDayRow(d));
@@ -1781,24 +1815,28 @@
       window.matchMedia('(hover: none) and (pointer: coarse)').matches &&
       !window.matchMedia('(any-pointer: fine)').matches;
     const isLandscape = vw > vh;
-    const isPortraitPhone = isTouchOnly && !isLandscape && vw <= 920;
+    const isPortraitPhone =
+      (isTouchOnly && !isLandscape && vw <= 920) || (!isLandscape && vw <= 540);
 
     document.body.classList.remove('is-rotated-90', 'is-zoomed-pan');
 
     const barHeight = els.deskBar ? els.deskBar.offsetHeight : 60;
     const tipExtra =
       els.welcomeTip && !els.welcomeTip.classList.contains('hidden')
-        ? els.welcomeTip.offsetHeight + 12
+        ? els.welcomeTip.offsetHeight + 14
         : 0;
     const errExtra =
       els.cloudErrorBanner && !els.cloudErrorBanner.classList.contains('hidden')
-        ? els.cloudErrorBanner.offsetHeight + 10
+        ? els.cloudErrorBanner.offsetHeight + 12
         : 0;
-    const penExtra = !isTouchOnly && vw > 720 ? 52 : 0;
-    const availW = Math.max(260, vw - (isPortraitPhone ? 22 : 36 + penExtra));
+    const hintExtra = els.deskHint ? els.deskHint.offsetHeight + 14 : 32;
+    const mobilePenExtra = isPortraitPhone ? 38 : 0;
+    const stageChrome = isPortraitPhone ? 34 : 58;
+    const penExtra = !isPortraitPhone ? 46 : 0;
+    const availW = Math.max(260, vw - (isPortraitPhone ? 14 : 36 + penExtra));
     const availH = Math.max(
-      240,
-      vh - barHeight - tipExtra - errExtra - (isPortraitPhone ? 76 : 98)
+      220,
+      vh - barHeight - tipExtra - errExtra - hintExtra - mobilePenExtra - stageChrome
     );
 
     const natW = els.bookCover.offsetWidth || 980;
@@ -1826,7 +1864,7 @@
     if (needsPan) {
       document.body.classList.add('is-zoomed-pan');
       const wrapTop = Math.max(barHeight, Math.round(els.bookScrollWrap.getBoundingClientRect().top));
-      const panMaxH = Math.max(220, vh - wrapTop - 40);
+      const panMaxH = Math.max(220, vh - wrapTop - hintExtra - 18);
       els.bookScrollWrap.style.maxHeight = `${panMaxH}px`;
     } else {
       els.bookScrollWrap.style.maxHeight = '';
@@ -2111,6 +2149,7 @@
   }
 
   function navigateToMonth(nextKey) {
+    flushPendingHabitTap();
     if (!/^\d{4}-\d{2}$/.test(nextKey) || nextKey === state.currentMonth) return;
     state.currentMonth = nextKey;
     renderBook(true);
@@ -2496,7 +2535,8 @@
     els.btnHabits.addEventListener('click', () => openHabitsModal(false));
     els.btnGraphSettings.addEventListener('click', openGraphModal);
     els.btnStyle.addEventListener('click', () => openStyleModal('pens'));
-    els.deskPen.addEventListener('click', () => openStyleModal('pens'));
+    const penTarget = els.deskPen.closest('.desk-pen-slot') || els.deskPen;
+    penTarget.addEventListener('click', () => openStyleModal('pens'));
     els.deskPen.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
