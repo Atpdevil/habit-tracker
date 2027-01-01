@@ -125,6 +125,8 @@
     lastSyncedAt: 0,
     lastCloudError: '',
     pendingRemoteJournal: null,
+    demoActive: false,
+    demoSavedState: null,
     hoveredDay: null
   };
 
@@ -665,6 +667,15 @@
   }
 
   function scheduleSave(immediate = false) {
+    if (state.demoActive) {
+      setSaveStatus(
+        'saving',
+        'Demo preview',
+        'Viewing temporary Demo Spread — click Exit Demo to return to your saved tasks'
+      );
+      return;
+    }
+
     try {
       localStorage.setItem(getStorageKey(), JSON.stringify(state.journal));
     } catch {
@@ -713,7 +724,7 @@
   }
 
   async function flushSaveToServer() {
-    if (!state.serverMode) return;
+    if (state.demoActive || !state.serverMode) return;
     if (state.saveInFlight) {
       state.savePending = true;
       return;
@@ -745,7 +756,7 @@
 
   async function flushSaveToCloud() {
     const cloud = window.HabitCloudSync;
-    if (!cloud || !state.cloudUser) return;
+    if (state.demoActive || !cloud || !state.cloudUser) return;
     if (state.cloudSaveInFlight) {
       state.cloudSavePending = true;
       return;
@@ -824,6 +835,13 @@
         (remoteData) => {
           if (!remoteData || remoteData.clientWriteId === state.lastClientWriteId) return;
           const nextJournal = normalizeJournal(remoteData);
+          if (state.demoActive && state.demoSavedState) {
+            state.demoSavedState.journal = nextJournal;
+            state.lastSyncedAt = Number(remoteData.updatedAt || Date.now());
+            setCloudError('');
+            localStorage.setItem(getStorageKey(), JSON.stringify(nextJournal));
+            return;
+          }
           const active = document.activeElement;
           const isTypingOnPage = active && active.closest && active.closest('.page');
           state.journal = nextJournal;
@@ -873,6 +891,14 @@
       if (remoteData.clientWriteId === state.lastClientWriteId) return;
       const remoteTs = Number(remoteData.updatedAt || 0);
       if (remoteTs && remoteTs <= state.lastSyncedAt) return;
+
+      if (state.demoActive && state.demoSavedState) {
+        state.demoSavedState.journal = normalizeJournal(remoteData);
+        state.lastSyncedAt = remoteTs || Date.now();
+        setCloudError('');
+        localStorage.setItem(getStorageKey(), JSON.stringify(state.demoSavedState.journal));
+        return;
+      }
 
       state.journal = normalizeJournal(remoteData);
       state.lastSyncedAt = remoteTs || Date.now();
@@ -2225,7 +2251,7 @@
     }
     renderLeftPage();
     renderRightPage();
-    if (isJournalEmpty() && !sessionStorage.getItem('habitBookTipDismissed')) {
+    if (!state.demoActive && isJournalEmpty() && !sessionStorage.getItem('habitBookTipDismissed')) {
       els.welcomeTip.classList.remove('hidden');
     } else {
       els.welcomeTip.classList.add('hidden');
@@ -2243,6 +2269,10 @@
   function navigateToMonth(nextKey) {
     flushPendingHabitTap();
     if (!/^\d{4}-\d{2}$/.test(nextKey) || nextKey === state.currentMonth) return;
+    if (state.demoActive) {
+      exitDemoPreview(nextKey);
+      return;
+    }
     state.currentMonth = nextKey;
     renderBook(true);
   }
@@ -2496,15 +2526,60 @@
   }
 
   /* =========================================================
-     DEMO SPREAD (FAITHFUL TO REFERENCE PHOTO)
+     DEMO SPREAD TOGGLE (NON-DESTRUCTIVE PREVIEW)
      ========================================================= */
-  function loadDemoSpread() {
-    const demoKey = '2025-09';
-    const existing = state.journal.months[demoKey];
-    if (existing && Object.keys(existing.moments || {}).length > 0) {
-      navigateToMonth(demoKey);
+  function updateDemoToggleUi() {
+    if (!els.btnDemo) return;
+    if (state.demoActive) {
+      els.btnDemo.textContent = 'Exit Demo';
+      els.btnDemo.classList.add('is-demo-active');
+      els.btnDemo.setAttribute('aria-pressed', 'true');
+      els.btnDemo.title = 'Return to your original month and saved tasks';
+    } else {
+      els.btnDemo.textContent = 'Demo Spread';
+      els.btnDemo.classList.remove('is-demo-active');
+      els.btnDemo.setAttribute('aria-pressed', 'false');
+      els.btnDemo.title = 'Preview filled September 2025 demo spread (toggle to undo)';
+    }
+  }
+
+  function restoreSavedStatusLabel() {
+    if (state.cloudUser) {
+      setSaveStatus(state.lastCloudError ? 'local-only' : 'saved', state.lastCloudError ? 'Cloud setup needed' : 'Synced', state.lastCloudError || 'Synced');
+    } else if (state.serverMode) {
+      setSaveStatus('saved', 'Saved locally');
+    } else {
+      setSaveStatus('local-only', 'Saved in browser');
+    }
+  }
+
+  function exitDemoPreview(targetMonth = null) {
+    if (!state.demoActive || !state.demoSavedState) return;
+    pendingHabitTap = null;
+    state.journal = structuredClone(state.demoSavedState.journal);
+    const restoreMonth = targetMonth || state.demoSavedState.month;
+    state.demoSavedState = null;
+    state.demoActive = false;
+    state.currentMonth = restoreMonth;
+    updateDemoToggleUi();
+    restoreSavedStatusLabel();
+    renderBook(true);
+  }
+
+  function toggleDemoSpread() {
+    if (state.demoActive) {
+      exitDemoPreview();
       return;
     }
+
+    flushPendingSaves();
+    const demoKey = '2025-09';
+    state.demoSavedState = {
+      journal: structuredClone(state.journal),
+      month: state.currentMonth
+    };
+    state.demoActive = true;
+    state.journal = structuredClone(state.demoSavedState.journal);
 
     const demoMoments = {
       1: 'Canadian playing Detch',
@@ -2567,8 +2642,14 @@
       goal: 'September Overall Goal: Train mind to be grateful for the good + bad every single day'
     };
 
-    scheduleSave();
-    navigateToMonth(demoKey);
+    state.currentMonth = demoKey;
+    updateDemoToggleUi();
+    setSaveStatus(
+      'saving',
+      'Demo preview',
+      'Viewing temporary Demo Spread — click Exit Demo to return to your saved tasks'
+    );
+    renderBook(true);
   }
 
   function escapeHtml(str) {
@@ -2663,7 +2744,7 @@
         openStyleModal('pens');
       }
     });
-    els.btnDemo.addEventListener('click', loadDemoSpread);
+    els.btnDemo.addEventListener('click', toggleDemoSpread);
     els.btnBackup.addEventListener('click', () => openModal(els.modalBackup));
     const openAuthModal = () => {
       showAuthFeedback(state.lastCloudError || '');
@@ -2808,7 +2889,7 @@
 
     els.btnTipDemo.addEventListener('click', () => {
       els.welcomeTip.classList.add('hidden');
-      loadDemoSpread();
+      toggleDemoSpread();
     });
 
     els.btnTipDismiss.addEventListener('click', () => {
@@ -2949,7 +3030,11 @@
 
     // Backup Export / Import / Print / Clear Month
     els.btnExportJson.addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(state.journal, null, 2)], {
+      const exportData =
+        state.demoActive && state.demoSavedState
+          ? state.demoSavedState.journal
+          : state.journal;
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], {
         type: 'application/json'
       });
       const url = URL.createObjectURL(blob);
@@ -2966,6 +3051,11 @@
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
+        if (state.demoActive) {
+          state.demoActive = false;
+          state.demoSavedState = null;
+          updateDemoToggleUi();
+        }
         state.journal = normalizeJournal(parsed);
         closeModal(els.modalBackup);
         renderBook(true);
@@ -2983,6 +3073,11 @@
     });
 
     els.btnClearMonth.addEventListener('click', () => {
+      if (state.demoActive) {
+        closeModal(els.modalBackup);
+        exitDemoPreview();
+        return;
+      }
       const title = formatMonthTitle(state.currentMonth);
       if (!confirm(`Clear all moments, wins, ticks, and graph data for ${title}?`)) {
         return;
@@ -2994,6 +3089,7 @@
     });
 
     window.addEventListener('beforeunload', () => {
+      if (state.demoActive) return;
       if (state.saveTimer) {
         clearTimeout(state.saveTimer);
         state.saveTimer = null;

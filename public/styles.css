@@ -503,6 +503,17 @@ body {
   transform: translateY(1px);
 }
 
+.pill-btn.is-demo-active {
+  background: #f4efe6;
+  color: #241b14;
+  border-color: #f4efe6;
+  font-weight: 600;
+}
+
+.pill-btn.is-demo-active:hover {
+  background: #ebe3d5;
+}
+
 .month-picker-wrap {
   position: relative;
   display: inline-flex;
